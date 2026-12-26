@@ -18,6 +18,7 @@ struct NewSiteSheet: View {
     @State private var busy = false
     @State private var error: String?
     @State private var testURL: URL?
+    @State private var cancelled = false
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -25,6 +26,7 @@ struct NewSiteSheet: View {
             Text("New site").font(Theme.heading(28))
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if mode != .adopt {
                     Labeled(title: "Name") {
                         TextField("Name", text: $name).field(compact: true).focused($nameFocused)
                     }
@@ -32,6 +34,7 @@ struct NewSiteSheet: View {
                         TextField("A line about it (optional)", text: $about).field(compact: true)
                     }
                     Labeled(title: "Logo") { SiteLogoPicker(selection: $logo) }
+                    }
                     Picker("Site type", selection: $mode) {
                         ForEach(Mode.allCases, id: \.self) { option in
                             Text(option.rawValue).tag(option)
@@ -69,7 +72,7 @@ struct NewSiteSheet: View {
             }
             HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel") { model.sheet = nil }
+                Button("Cancel") { cancelled = true; busy = false; model.sheet = nil }
                     .buttonStyle(BorderedButton(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
                 Button(busy ? (mode == .adopt ? "Waiting for Hyperpass…" : "Creating…") : (mode == .adopt ? "Continue with Hyperpass" : "Create"), action: create)
@@ -78,7 +81,6 @@ struct NewSiteSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .disabled(busy)
         .padding(Theme.content)
         .frame(width: 520)
         .background(Theme.paper)
@@ -108,7 +110,7 @@ struct NewSiteSheet: View {
                     let handoff = try await API.shared.startAdoptHandoff()
                     if let raw = handoff.testUrl { testURL = API.shared.url(raw) }
                     if let raw = handoff.hyperpassUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
-                    while true {
+                    while !cancelled {
                         try await Task.sleep(nanoseconds: 1_500_000_000)
                         let status = try await API.shared.adoptHandoff(handoff.id)
                         if status.status == "done", let siteID = status.siteId {
@@ -146,7 +148,7 @@ struct FollowSheet: View {
             Labeled(title: "IPNS name or ENS domain") { TextField("k51… or theirsite.eth", text: $name).field() }
             HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel") { model.sheet = nil }.buttonStyle(BorderedButton(kind: .quiet)).keyboardShortcut(.cancelAction)
+                Button("Cancel") { cancelled = true; busy = false; model.sheet = nil }.buttonStyle(BorderedButton(kind: .quiet)).keyboardShortcut(.cancelAction)
                 Button(busy ? "Following…" : "Follow") {
                     busy = true
                     Task {
