@@ -181,7 +181,7 @@ struct AdoptNativeView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Add your Hyperpass site").font(Theme.heading(24))
             if step == "start" {
-                Text("Approve in Hyperpass. Your site arrives here.")
+                Text("Approve in Hyperpass. This copies your full site key into Croptop on this Mac permanently. Publishing then needs no Hyperpass approval. Scoped expiring publish signer is the safer path when available.")
                 Button("Continue with Hyperpass") { step = "working"; Task { await approve() } }.buttonStyle(BorderedButton(kind: .hot))
             } else if step == "waiting" {
                 Text("Check code").font(Theme.formHelp)
