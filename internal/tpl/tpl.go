@@ -92,6 +92,10 @@ func (r *Resolver) For(site *store.Site) (fs.FS, string, error) {
 		if _, err := os.Stat(filepath.Join(dir, "template.json")); err == nil {
 			return os.DirFS(dir), "installed:" + c.CID, nil
 		}
+		if c.CID == r.BundledCID && r.Bundled != nil {
+			_ = r.EnsureBundled()
+			return r.Bundled, "installed:" + c.CID, nil
+		}
 		return nil, "", fmt.Errorf("template %s is not installed on this machine", c.CID)
 	}
 	return r.Default, "default", nil
