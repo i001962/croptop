@@ -1,7 +1,6 @@
 // New site and Follow: the two small forms that come up as sheets.
 import SwiftUI
 import AppKit
-import WebKit
 
 struct NewSiteSheet: View {
     private enum Mode: String, CaseIterable {
@@ -45,10 +44,7 @@ struct NewSiteSheet: View {
                     .controlSize(.small).labelsHidden().font(Theme.formText)
                     .fixedSize(horizontal: true, vertical: true)
                     if mode == .adopt {
-                        AdoptWebView(url: API.shared.url("/adopt-sdk")) { siteID in
-                            Task { await model.load(); model.sheet = nil; model.screen = .site(siteID) }
-                        }
-                        .frame(height: 520)
+                        AdoptNativeView()
                     }
                     if mode == .curate {
                         Labeled(title: "Sites", help: "Combine posts from these sites, with credit to the original authors. Enter one ENS name or IPNS address per line.") {
@@ -173,28 +169,43 @@ struct FollowSheet: View {
 }
 
 
-struct AdoptWebView: NSViewRepresentable {
-    let url: URL
-    let done: (String) -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
-    func makeNSView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.userContentController.add(context.coordinator, name: "adopt")
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.uiDelegate = context.coordinator
-        view.load(URLRequest(url: url))
-        return view
+
+struct AdoptNativeView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var step = "start"
+    @State private var error = ""
+    @State private var siteName = ""
+    @State private var pem = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Add your Hyperpass site").font(Theme.heading(24))
+            if step == "start" {
+                Text("Approve with your passkey. Your site arrives here. No PEM to download or paste after first setup.")
+                Button("Continue with Hyperpass") { step = "approve" }.buttonStyle(BorderedButton(kind: .hot))
+            } else if step == "approve" {
+                Text("Add your site to Croptop on this Mac?")
+                Text("Hyperpass will ask for your passkey and release only the Croptop site key you approve.").font(Theme.formHelp)
+                HStack {
+                    Button("Cancel") { step = "start" }
+                    Button("Approve with passkey") { step = "working"; Task { await approve() } }.buttonStyle(BorderedButton(kind: .hot))
+                }
+            } else if step == "seal" {
+                Text("First setup: seal your site key in Hyperpass once.")
+                TextField("Site address k51…", text: $siteName).field()
+                TextEditor(text: $pem).frame(height: 110)
+                Button("Seal and add site") { step = "working"; Task { await approve() } }.buttonStyle(BorderedButton(kind: .hot))
+            } else if step == "working" {
+                ProgressView(); Text("Adding your site…")
+            } else if step == "done" {
+                Text("Done. Your site is in Croptop.")
+            }
+            if !error.isEmpty { Text(error).foregroundStyle(.red).font(Theme.formHelp) }
+        }
     }
-    func updateNSView(_ view: WKWebView, context: Context) {}
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKUIDelegate {
-        let done: (String) -> Void
-        init(done: @escaping (String) -> Void) { self.done = done }
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = navigationAction.request.url { webView.load(URLRequest(url: url)) }
-            return nil
-        }
-        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            if let body = message.body as? [String: Any], let siteID = body["siteId"] as? String { done(siteID) }
-        }
+    func approve() async {
+        // Headless Hyperpass API contract pending: native passkey assertion,
+        // account/item discovery, seal/release opaque app key. No webview.
+        error = "Hyperpass native API is not live yet."
+        step = "approve"
     }
 }
