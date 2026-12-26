@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routesAPI(mux)
 	s.routesCroptop(mux)
+	s.routesAdoptHandoff(mux)
 	s.routesShop(mux)
 	s.routesFollow(mux)
 	s.routesCollaboration(mux)

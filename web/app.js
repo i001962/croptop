@@ -245,7 +245,23 @@
     const hyperpass = h("div", { class: "sheet" },
       h("h2", {}, "Add your Hyperpass site"),
       h("p", {}, "Continue with Hyperpass, approve this Croptop install, and your site arrives here. No PEM to download or paste."),
-      h("div", { class: "row" }, h("a", { class: "btn hot", href: "https://hyperpass.castrater.xyz/#adopt", target: "_blank", rel: "noopener" }, "Continue with Hyperpass")),
+      h("div", { class: "row" }, h("button", { class: "btn hot", type: "button", onclick: async (e) => {
+        const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Waiting for Hyperpass…";
+        try {
+          const s = await api("POST", "/v0/croptop/adopt/handoff/start", {});
+          window.open(s.hyperpassUrl, "_blank", "noopener");
+          const test = h("p", { class: "help" }, "Local test authenticator: ", h("a", { href: s.testUrl, target: "_blank", rel: "noopener" }, "open approve page"));
+          hyperpass.append(test);
+          const poll = async () => {
+            const st = await api("GET", "/v0/croptop/adopt/handoff/" + s.id);
+            if (st.status === "done") { await loadSites(); location.hash = "#/site/" + st.siteId; toast("Site added"); return; }
+            if (st.status === "error" || st.status === "expired") { btn.disabled = false; btn.textContent = "Continue with Hyperpass"; toast(st.error || "Handoff expired", true); return; }
+            btn.textContent = st.status === "adopting" ? "Fetching your site…" : "Waiting for Hyperpass…";
+            setTimeout(poll, 1500);
+          };
+          poll();
+        } catch (err) { btn.disabled = false; btn.textContent = "Continue with Hyperpass"; toast(err.message, true); }
+      } }, "Continue with Hyperpass")),
       h("p", { class: "help" }, "Experiment: encrypted authenticator handoff. Manual key adopt stays below as fallback."));
     m.replaceChildren(h("div", { class: "head" }, h("div", {}, h("h1", {}, "Add existing site"), h("p", {}, "Bring a site you already own to this machine. The previous machine will notice and stop publishing."))), hyperpass, form);
   };
