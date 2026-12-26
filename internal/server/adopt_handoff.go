@@ -79,7 +79,7 @@ func (s *Server) adoptComplete(w http.ResponseWriter, r *http.Request) {
  pubBytes,err := unb64(in.PublicKey); if err != nil { writeErr(w,400,err); return }
  pub,err := ecdh.P256().NewPublicKey(pubBytes); if err != nil { writeErr(w,400,err); return }
  shared,err := sess.Private.ECDH(pub); if err != nil { writeErr(w,400,err); return }
- key,err := hkdf.Key(sha256.New, shared, []byte(sess.ID), "croptop-adopt-v1", 32); if err != nil { writeErr(w,500,err); return }
+ key,err := hkdf.Key(sha256.New, shared, []byte(sess.ID), "hyperpass-release-app-key-v1", 32); if err != nil { writeErr(w,500,err); return }
  ct,err := unb64(in.Ciphertext); if err != nil { writeErr(w,400,err); return }
  block,err := aes.NewCipher(key); if err != nil { writeErr(w,500,err); return }
  gcm,err := cipher.NewGCM(block); if err != nil { writeErr(w,500,err); return }
@@ -118,7 +118,7 @@ go.onclick=async()=>{try{
  const pub=await crypto.subtle.importKey('raw',ub64(req.publicKey),{name:'ECDH',namedCurve:'P-256'},false,[]);
  const shared=await crypto.subtle.deriveBits({name:'ECDH',public:pub},pair.privateKey,256);
  const base=await crypto.subtle.importKey('raw',shared,'HKDF',false,['deriveKey']);
- const key=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new TextEncoder().encode(req.id),info:new TextEncoder().encode('croptop-adopt-v1')},base,{name:'AES-GCM',length:256},false,['encrypt']);
+ const key=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new TextEncoder().encode(req.id),info:new TextEncoder().encode('hyperpass-release-app-key-v1')},base,{name:'AES-GCM',length:256},false,['encrypt']);
  const nonce=crypto.getRandomValues(new Uint8Array(12));
  const plain=new TextEncoder().encode(JSON.stringify({name:name.value.trim(),pem:pem.value}));
  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:new TextEncoder().encode(req.id)},key,plain));
