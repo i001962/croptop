@@ -162,6 +162,9 @@ struct TemplateSetting: Codable {
     var advanced: Bool?
 }
 struct TemplateMetadata: Codable { var settings: [String: TemplateSetting]? }
+struct TemplateInfo: Codable, Identifiable { var cid: String; var name: String; var version: String; var buildNumber: Int; var `default`: Bool; var sites: [String]; var id: String { cid.isEmpty ? "default" : cid } }
+struct TemplateChoice: Codable { var cid: String?; var forked: Bool }
+struct SiteTemplate: Codable { var choice: TemplateChoice; var source: String; var files: [String]; var editable: [String] }
 struct GatewayChoice: Codable, Identifiable {
     var Key: String
     var Name: String
@@ -279,6 +282,12 @@ final class API {
 
     func site(_ id: String) async throws -> Site { try await get("/v0/planets/my/\(id)") }
     func templateMetadata() async throws -> TemplateMetadata { try await get("/v0/croptop/template") }
+    func templates() async throws -> [TemplateInfo] { try await get("/v0/croptop/templates") }
+    func siteTemplate(_ id: String) async throws -> SiteTemplate { try await get("/v0/croptop/sites/\(id)/template") }
+    func useTemplate(_ id: String, cid: String) async throws { _ = try await send("PUT", "/v0/croptop/sites/\(id)/template", json: ["CID": cid]) }
+    func installTemplate(_ name: String) async throws { _ = try await send("POST", "/v0/croptop/templates", json: ["Name": name], timeout: 600) }
+    func forkTemplate(_ id: String) async throws { _ = try await send("POST", "/v0/croptop/sites/\(id)/template/fork", json: [:]) }
+    func resetTemplate(_ id: String) async throws { _ = try await send("POST", "/v0/croptop/sites/\(id)/template/reset", json: [:]) }
     func gateways() async throws -> [GatewayChoice] { try await get("/v0/croptop/gateways") }
     func templateSettings(_ id: String) async throws -> [String: Any] {
         let data = try await send("GET", "/v0/croptop/sites/\(id)/settings")

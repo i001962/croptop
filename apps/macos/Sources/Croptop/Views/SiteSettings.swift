@@ -81,7 +81,11 @@ struct SiteSettingsView: View {
         _section = State(initialValue: section)
     }
 
-    private let sections = ["Site", "Domain", "Money", "Contributors", "Advanced"]
+    private let sections = ["Site", "Template", "Domain", "Money", "Contributors", "Advanced"]
+    @State private var templateList: [TemplateInfo] = []
+    @State private var templateSource = ""
+    @State private var templateCID = ""
+    @State private var installCID = ""
     private var knownENS: String? { model.following.first { $0.ipns == original?.ipns && $0.name.hasSuffix(".eth") }?.name }
 
     var body: some View {
@@ -120,6 +124,7 @@ struct SiteSettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         switch section {
+                        case "Template": templateFields
                         case "Domain": domainFields
                         case "Money": paymentFields
                         case "Advanced": advancedFields
@@ -195,6 +200,19 @@ struct SiteSettingsView: View {
         }
     }
 
+    private var templateFields: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Template").font(Theme.formLabel)
+            Text(templateSource.isEmpty ? "Loading template…" : "Using " + templateSource + (templateCID.isEmpty ? "" : " · " + templateCID)).font(Theme.body(14)).textSelection(.enabled)
+            ForEach(templateList) { info in
+                HStack { Text(info.name + " " + info.version + (info.cid.isEmpty ? " (built-in)" : "")).font(Theme.body(14)); Spacer(); Button(templateCID == info.cid ? "Using" : "Use") { Task { try? await API.shared.useTemplate(siteID, cid: info.cid); await loadTemplate() } }.disabled(templateCID == info.cid) }
+            }
+            HStack { TextField("Install by CID", text: $installCID).field(); Button("Install") { Task { try? await API.shared.installTemplate(installCID); await loadTemplate() } } }
+            HStack { Button("Fork / edit files") { Task { try? await API.shared.forkTemplate(siteID); await loadTemplate() } }; Button("Reset fork") { Task { try? await API.shared.resetTemplate(siteID); await loadTemplate() } }; Button("Open web editor") { NSWorkspace.shared.open(API.shared.url("/#/site/" + siteID + "/template")) } }
+            Text("New sites default to cp-hs-hp 1.0.2. Publish after changing template.").font(Theme.body(13)).foregroundColor(Theme.muted)
+        }.task { await loadTemplate() }
+    }
+    private func loadTemplate() async { templateList = (try? await API.shared.templates()) ?? []; if let st = try? await API.shared.siteTemplate(siteID) { templateSource = st.source; templateCID = st.choice.cid ?? "" } }
     private var domainFields: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
