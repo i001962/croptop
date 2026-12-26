@@ -144,9 +144,9 @@ go.onclick=async()=>{go.disabled=true;out.textContent='Connecting…';try{
  const s=await (await fetch('/v0/croptop/adopt/handoff/start',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).json();
  const req=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.hyperpassUrl.split('#adopt=')[1].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
  await Hyperpass.connect({app:'croptop-desktop',appName:'Croptop'});
- if(!Hyperpass.adoptSite) throw new Error('Hyperpass SDK adoptSite is not live yet');
+ if(!Hyperpass.releaseAppKey) throw new Error('Hyperpass SDK releaseAppKey is not live yet');
  out.textContent='Choose your site and approve…';
- const payload=await Hyperpass.adoptSite({id:req.id,publicKey:req.publicKey,expires:req.expires,appName:'Croptop'});
+ const payload=await Hyperpass.releaseAppKey({app:'croptop-desktop',item:'site-key',requestId:req.id,publicKey:req.publicKey,expires:req.expires,purpose:'Add your site to Croptop on this Mac'});
  out.textContent='Adding your site…';
  const r=await fetch(req.callback,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
  if(!r.ok) throw new Error(await r.text());
