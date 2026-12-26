@@ -136,11 +136,11 @@ func (p *Publisher) publishOnce(ctx context.Context, siteID string, force bool, 
 	if !p.Node.Keystore().Has(site.ID) {
 		return Result{}, nil, fmt.Errorf("no IPNS key for %s on this machine; run `croptop key import %s <file.pem>`", site.Name, site.ID)
 	}
-	p.log("rendering %s", site.Name)
+	start := time.Now(); p.log("rendering %s", site.Name)
 	if err := p.Render.Render(ctx, siteID); err != nil {
 		return Result{}, nil, fmt.Errorf("render: %w", err)
 	}
-	p.log("adding to IPFS")
+	p.log("rendered in %s; adding to IPFS", time.Since(start).Round(time.Millisecond)); addStart := time.Now()
 	cid, err := p.Node.AddDir(ctx, p.Store.PublicDir(siteID))
 	if err != nil {
 		return Result{}, nil, err
@@ -149,7 +149,7 @@ func (p *Publisher) publishOnce(ctx context.Context, siteID string, force bool, 
 	if site, err = p.Store.Site(siteID); err != nil {
 		return Result{}, nil, err
 	}
-	rec, netErr := p.latestRecord(ctx, site)
+	p.log("added %s in %s; checking network", cid, time.Since(addStart).Round(time.Millisecond)); netStart := time.Now(); rec, netErr := p.latestRecord(ctx, site); p.log("network check in %s", time.Since(netStart).Round(time.Millisecond))
 	if netErr == nil {
 		p.log("network has sequence %d -> %s", rec.Sequence, rec.Value)
 	} else {
@@ -194,12 +194,13 @@ func (p *Publisher) publishOnce(ctx context.Context, siteID string, force bool, 
 			}
 		}
 	}
-	p.log("publishing %s at sequence %d", cid, seq)
+	p.log("publishing %s at sequence %d", cid, seq); pubStart := time.Now()
 	pctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 	if err := p.Node.NamePublish(pctx, site.ID, cid, seq); err != nil {
 		return Result{}, nil, err
 	}
+	p.log("announced in %s; total %s", time.Since(pubStart).Round(time.Millisecond), time.Since(start).Round(time.Millisecond))
 	if err := p.published(site.ID, cid, seq); err != nil {
 		return Result{}, nil, err
 	}
