@@ -138,6 +138,10 @@ const adoptSDKHTML = `<!doctype html><meta charset=utf-8><meta name=viewport con
 <p>Connect, choose your site, approve this Croptop install. Everything stays in this sheet.</p>
 <button id=go style="font-size:16px;padding:12px 18px;border-radius:999px">Continue with Hyperpass</button>
 <p id=out role=status></p>
+<div id=seal hidden><p>No sealed Croptop site key yet. Paste it once; Hyperpass seals it, then this sheet adopts it.</p>
+<p><input id=name placeholder="Site address k51…" style="width:100%"></p>
+<p><textarea id=pem placeholder="Site PEM" rows=6 style="width:100%"></textarea></p>
+<button id=sealbtn>Seal in Hyperpass and add site</button></div>
 <script src="https://hyperpass.castrater.xyz/hyperpass.js"></script>
 <script>
 go.onclick=async()=>{go.disabled=true;out.textContent='Connecting…';try{
@@ -146,7 +150,15 @@ go.onclick=async()=>{go.disabled=true;out.textContent='Connecting…';try{
  await Hyperpass.connect({app:'croptop-desktop',appName:'Croptop'});
  if(!Hyperpass.releaseAppKey) throw new Error('Hyperpass SDK releaseAppKey is not live yet');
  out.textContent='Choose your site and approve…';
- const payload=await Hyperpass.releaseAppKey({app:'croptop-desktop',item:'site-key',requestId:req.id,publicKey:req.publicKey,expires:req.expires,purpose:'Add your site to Croptop on this Mac'});
+ let payload;
+ try{payload=await Hyperpass.releaseAppKey({app:'croptop-desktop',item:'site-key',requestId:req.id,publicKey:req.publicKey,expires:req.expires,purpose:'Add your site to Croptop on this Mac'});}
+ catch(e){seal.hidden=false;out.textContent='One-time setup needed.';await new Promise((res,rej)=>{sealbtn.onclick=async()=>{try{
+   const bytes=new TextEncoder().encode(JSON.stringify({name:name.value.trim(),pem:pem.value.trim()}));
+   const b64=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+   await Hyperpass.sealAppKey({app:'croptop-desktop',item:'site-key',label:name.value.trim(),payload:b64,requestId:req.id,expires:req.expires,purpose:'Save your Croptop site key in Hyperpass'});
+   pem.value='';seal.hidden=true;res();
+  }catch(x){rej(x)}}});
+  payload=await Hyperpass.releaseAppKey({app:'croptop-desktop',item:'site-key',requestId:req.id,publicKey:req.publicKey,expires:req.expires,purpose:'Add your site to Croptop on this Mac'});}
  out.textContent='Adding your site…';
  const r=await fetch(req.callback,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
  if(!r.ok) throw new Error(await r.text());
