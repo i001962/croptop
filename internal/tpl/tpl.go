@@ -121,6 +121,7 @@ func info(fsys fs.FS) Info {
 
 // Installed lists the embedded default and every installed template.
 func (r *Resolver) Installed() ([]Info, error) {
+	_ = r.EnsureBundled()
 	def := info(r.Default)
 	def.Default = true
 	out := []Info{def}
