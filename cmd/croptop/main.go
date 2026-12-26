@@ -474,6 +474,7 @@ func (a *app) open(engine string) error {
 	}
 	ffmpeg, _ := exec.LookPath("ffmpeg")
 	a.tpl = &tpl.Resolver{DataDir: a.dataDir, Store: a.store, Default: a.tmpl, Bundled: templates.HpHsFS, BundledCID: templates.HpHsCID, Engine: a.engine, Log: println}
+	println("croptop build hp-hs-default bundled theme cp-hs-hp 1.0.2 " + templates.HpHsCID)
 	r := &render.Renderer{Store: a.store, Templates: a.tmpl, TemplateFor: a.tpl.TemplateFor, CIDs: a.engine, FFmpeg: ffmpeg, Log: println}
 	a.pub = &publish.Publisher{Store: a.store, Node: a.engine, Render: r, Log: println, Wait: a.pubWait}
 	a.follow = &follow.Store{Root: a.dataDir, Engine: a.engine, Log: println}

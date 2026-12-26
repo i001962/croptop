@@ -29,6 +29,7 @@ const (
 // routesAPI is Planet's REST API (Technotes/API.md), so `pn` and other
 // Planet clients work against Croptop unchanged.
 func (s *Server) routesAPI(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v0/croptop/build", func(w http.ResponseWriter, r *http.Request) { cid := ""; if s.Tpl != nil { cid = s.Tpl.BundledCID }; writeJSON(w, 200, map[string]string{"build": "hp-hs-default", "bundledThemeCID": cid, "bundledTheme": "cp-hs-hp 1.0.2"}) })
 	mux.HandleFunc("GET /v0/ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("pong")) })
 	mux.HandleFunc("GET /v0/id", func(w http.ResponseWriter, r *http.Request) {
 		info, _ := s.Node.Info(r.Context())
