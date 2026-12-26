@@ -147,7 +147,7 @@ const adoptSDKHTML = `<!doctype html><meta charset=utf-8><meta name=viewport con
 go.onclick=async()=>{go.disabled=true;out.textContent='Connecting…';try{
  const s=await (await fetch('/v0/croptop/adopt/handoff/start',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).json();
  const req=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.hyperpassUrl.split('#adopt=')[1].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
- await Hyperpass.connect({app:'croptop-desktop',appName:'Croptop'});
+ await Hyperpass.connect({app:'croptop-desktop',appName:'Croptop',placement:'modal'});
  if(!Hyperpass.releaseAppKey) throw new Error('Hyperpass SDK releaseAppKey is not live yet');
  out.textContent='Choose your site and approve…';
  let payload;
