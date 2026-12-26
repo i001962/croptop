@@ -242,7 +242,12 @@
       h("label", {}, "IPNS name or ENS domain", h("input", { type: "text", name: "name", required: "", placeholder: "k51… or yoursite.eth" })),
       h("label", {}, "Site key (PEM)", h("textarea", { name: "pem", class: "pem", required: "", placeholder: "-----BEGIN PRIVATE KEY-----" }), h("span", { class: "help" }, "From the other machine: site settings, then Export key.")),
       h("div", { class: "row" }, h("button", { class: "btn hot", type: "submit" }, "Adopt site")), log);
-    m.replaceChildren(h("div", { class: "head" }, h("div", {}, h("h1", {}, "Adopt a site"), h("p", {}, "Everything a site needs is on IPFS except its key. Paste the key and this machine takes over publishing; the previous one will notice and stop."))), form);
+    const hyperpass = h("div", { class: "sheet" },
+      h("h2", {}, "Add your Hyperpass site"),
+      h("p", {}, "Continue with Hyperpass, approve this Croptop install, and your site arrives here. No PEM to download or paste."),
+      h("div", { class: "row" }, h("a", { class: "btn hot", href: "https://hyperpass.castrater.xyz/#adopt", target: "_blank", rel: "noopener" }, "Continue with Hyperpass")),
+      h("p", { class: "help" }, "Experiment: encrypted authenticator handoff. Manual key adopt stays below as fallback."));
+    m.replaceChildren(h("div", { class: "head" }, h("div", {}, h("h1", {}, "Add existing site"), h("p", {}, "Bring a site you already own to this machine. The previous machine will notice and stop publishing."))), hyperpass, form);
   };
 
   views.follow = async () => {
