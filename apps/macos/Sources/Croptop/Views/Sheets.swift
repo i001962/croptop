@@ -150,7 +150,7 @@ struct FollowSheet: View {
             Labeled(title: "IPNS name or ENS domain") { TextField("k51… or theirsite.eth", text: $name).field() }
             HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel") { cancelled = true; busy = false; model.sheet = nil }.buttonStyle(BorderedButton(kind: .quiet)).keyboardShortcut(.cancelAction)
+                Button("Cancel") { busy = false; model.sheet = nil }.buttonStyle(BorderedButton(kind: .quiet)).keyboardShortcut(.cancelAction)
                 Button(busy ? "Following…" : "Follow") {
                     busy = true
                     Task {
