@@ -1,6 +1,7 @@
 // New site and Follow: the two small forms that come up as sheets.
 import SwiftUI
 import AppKit
+import CryptoKit
 
 struct NewSiteSheet: View {
     private enum Mode: String, CaseIterable {
@@ -170,30 +171,23 @@ struct FollowSheet: View {
 
 
 
+
 struct AdoptNativeView: View {
     @EnvironmentObject var model: AppModel
     @State private var step = "start"
     @State private var error = ""
-    @State private var siteName = ""
-    @State private var pem = ""
+    @State private var code = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Add your Hyperpass site").font(Theme.heading(24))
             if step == "start" {
-                Text("Approve with your passkey. Your site arrives here. No PEM to download or paste after first setup.")
-                Button("Continue with Hyperpass") { step = "approve" }.buttonStyle(BorderedButton(kind: .hot))
-            } else if step == "approve" {
-                Text("Add your site to Croptop on this Mac?")
-                Text("Hyperpass will ask for your passkey and release only the Croptop site key you approve.").font(Theme.formHelp)
-                HStack {
-                    Button("Cancel") { step = "start" }
-                    Button("Approve with passkey") { step = "working"; Task { await approve() } }.buttonStyle(BorderedButton(kind: .hot))
-                }
-            } else if step == "seal" {
-                Text("First setup: seal your site key in Hyperpass once.")
-                TextField("Site address k51…", text: $siteName).field()
-                TextEditor(text: $pem).frame(height: 110)
-                Button("Seal and add site") { step = "working"; Task { await approve() } }.buttonStyle(BorderedButton(kind: .hot))
+                Text("Approve in Hyperpass. Your site arrives here.")
+                Button("Continue with Hyperpass") { step = "working"; Task { await approve() } }.buttonStyle(BorderedButton(kind: .hot))
+            } else if step == "waiting" {
+                Text("Check code").font(Theme.formHelp)
+                Text(code).font(.system(size: 36, weight: .bold, design: .monospaced))
+                Text("Approve in the browser window. Make sure the code matches.")
+                ProgressView()
             } else if step == "working" {
                 ProgressView(); Text("Adding your site…")
             } else if step == "done" {
@@ -202,10 +196,60 @@ struct AdoptNativeView: View {
             if !error.isEmpty { Text(error).foregroundStyle(.red).font(Theme.formHelp) }
         }
     }
+    func b64url(_ d: Data) -> String { d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") }
+    func unb64url(_ s: String) -> Data? {
+        var x = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while x.count % 4 != 0 { x += "=" }
+        return Data(base64Encoded: x)
+    }
+    func post(_ url: URL, _ body: [String: Any]) async throws -> [String: Any] {
+        var r = URLRequest(url: url); r.httpMethod = "POST"
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        if (resp as? HTTPURLResponse)?.statusCode != 200 { throw APIError(message: obj["error"] as? String ?? "Request failed") }
+        return obj
+    }
     func approve() async {
-        // Headless Hyperpass API contract pending: native passkey assertion,
-        // account/item discovery, seal/release opaque app key. No webview.
-        error = "Hyperpass native API is not live yet."
-        step = "approve"
+        do {
+            let priv = P256.KeyAgreement.PrivateKey()
+            let pub = priv.publicKey.x963Representation
+            let requestId = UUID().uuidString
+            let expires = Int(Date().timeIntervalSince1970 * 1000) + 5 * 60 * 1000
+            let digest = SHA256.hash(data: pub + Data(requestId.utf8))
+            let n = digest.withUnsafeBytes { Int($0[0]) << 16 | Int($0[1]) << 8 | Int($0[2]) } % 1000000
+            code = String(format: "%06d", n); step = "waiting"
+            let req = try await post(URL(string: "https://hyperpass.castrater.xyz/api/app-key-handoff/request")!,
+                ["kind": "release", "app": "croptop-desktop", "item": "site-key", "label": "Croptop site key",
+                 "purpose": "Add your site to Croptop on this Mac", "requestId": requestId,
+                 "publicKey": b64url(pub), "expires": expires])
+            guard let id = req["id"] as? String, let receipt = req["receipt"] as? String,
+                  let approve = req["approveUrl"] as? String, let url = URL(string: approve) else { throw APIError(message: "Bad handoff response") }
+            NSWorkspace.shared.open(url)
+            while Date().timeIntervalSince1970 * 1000 < Double(expires) {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+                let st = try await post(URL(string: "https://hyperpass.castrater.xyz/api/app-key-handoff/\(id)/status")!, ["receipt": receipt])
+                if st["status"] as? String == "cancelled" { throw APIError(message: "Cancelled") }
+                if st["status"] as? String == "expired" { throw APIError(message: "Expired. Try again.") }
+                guard st["status"] as? String == "done", let result = st["result"] as? [String: Any],
+                      let eph = unb64url(result["publicKey"] as? String ?? ""),
+                      let ct = unb64url(result["ciphertext"] as? String ?? "") else { continue }
+                step = "working"
+                let ephPub = try P256.KeyAgreement.PublicKey(x963Representation: eph)
+                let shared = try priv.sharedSecretFromKeyAgreement(with: ephPub)
+                let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(requestId.utf8),
+                    sharedInfo: Data("hyperpass-release-app-key-v1".utf8), outputByteCount: 32)
+                let box = try AES.GCM.SealedBox(combined: ct)
+                let plain = try AES.GCM.open(box, using: key, authenticating: Data(requestId.utf8))
+                let payload = try JSONSerialization.jsonObject(with: plain) as? [String: Any] ?? [:]
+                guard let name = payload["name"] as? String, let pem = payload["pem"] as? String else { throw APIError(message: "Sealed item is not a Croptop site key") }
+                let adopted = try await post(API.shared.url("/v0/croptop/adopt"), ["name": name, "pem": pem])
+                await model.load(); step = "done"
+                if let siteId = adopted["id"] as? String { model.sheet = nil; model.screen = .site(siteId) }
+                return
+            }
+            throw APIError(message: "Expired. Try again.")
+        } catch { self.error = error.localizedDescription; step = "start" }
     }
 }
