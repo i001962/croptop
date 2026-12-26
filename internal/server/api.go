@@ -242,7 +242,7 @@ func (s *Server) createSite(w http.ResponseWriter, r *http.Request) {
 		Created: now, Updated: now, Archived: &f, Tags: map[string]string{}, Contributors: sources,
 	}
 	if s.Tpl != nil && s.Tpl.BundledCID != "" {
-		if err := s.Tpl.EnsureBundled(); err == nil { tpl.SetChoice(site, tpl.Choice{CID: s.Tpl.BundledCID}) }
+		if err := s.Tpl.EnsureBundled(); err != nil { s.log("seed hp-hs theme: %v", err) }; tpl.SetChoice(site, tpl.Choice{CID: s.Tpl.BundledCID}); s.log("new site %s theme cp-hs-hp %s", site.Name, s.Tpl.BundledCID)
 	}
 	if err := s.Store.SaveSite(site); err != nil {
 		writeErr(w, 500, err)
