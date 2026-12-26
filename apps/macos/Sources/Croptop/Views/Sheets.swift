@@ -242,8 +242,26 @@ struct AdoptNativeView: View {
                     sharedInfo: Data("hyperpass-release-app-key-v1".utf8), outputByteCount: 32)
                 let box = try AES.GCM.SealedBox(combined: ct)
                 let plain = try AES.GCM.open(box, using: key, authenticating: Data(requestId.utf8))
-                let payload = try JSONSerialization.jsonObject(with: plain) as? [String: Any] ?? [:]
-                guard let name = payload["name"] as? String, let pem = payload["pem"] as? String else { throw APIError(message: "Sealed item is not a Croptop site key") }
+                let name: String; let pem: String
+                if plain.count == 32 {
+                    let signing = try Curve25519.Signing.PrivateKey(rawRepresentation: plain)
+                    let pub = signing.publicKey.rawRepresentation
+                    var bytes: [UInt8] = [0x01, 0x72, 0x00, 0x24, 0x08, 0x01, 0x12, 0x20] + [UInt8](pub)
+                    let alphabet = Array("0123456789abcdefghijklmnopqrstuvwxyz")
+                    var digits: [Int] = []
+                    while !bytes.isEmpty {
+                        var rem = 0; var next: [UInt8] = []
+                        for b in bytes { let cur = rem * 256 + Int(b); let q = cur / 36; rem = cur % 36; if !next.isEmpty || q > 0 { next.append(UInt8(q)) } }
+                        digits.append(rem); bytes = next
+                    }
+                    name = "k" + String(digits.reversed().map { alphabet[$0] })
+                    let der = Data([0x30,0x2e,0x02,0x01,0x00,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x04,0x22,0x04,0x20]) + plain
+                    pem = "-----BEGIN PRIVATE KEY-----\n" + der.base64EncodedString() + "\n-----END PRIVATE KEY-----\n"
+                } else {
+                    let payload = try JSONSerialization.jsonObject(with: plain) as? [String: Any] ?? [:]
+                    guard let n = payload["name"] as? String, let p = payload["pem"] as? String else { throw APIError(message: "Sealed item is not a Croptop site key") }
+                    name = n; pem = p
+                }
                 let adopted = try await post(API.shared.url("/v0/croptop/adopt"), ["name": name, "pem": pem])
                 await model.load(); step = "done"
                 if let siteId = adopted["id"] as? String { model.sheet = nil; model.screen = .site(siteId) }
