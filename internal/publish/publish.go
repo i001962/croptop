@@ -158,6 +158,10 @@ func (p *Publisher) publishOnce(ctx context.Context, siteID string, force bool, 
 	if base == "" {
 		base = deref(site.LastPublishedCID)
 	}
+	if !force && base != "" && cid == base {
+		p.log("already published %s at sequence %d in %s", cid, site.IPNSSequence, time.Since(start).Round(time.Millisecond))
+		return Result{CID: cid, Sequence: site.IPNSSequence}, nil, nil
+	}
 	if netErr == nil && ownVersion(site, strings.TrimPrefix(rec.Value, "/ipfs/")) {
 		// one of this machine's own versions (a host still holding an older one
 		// while a newer one uploads) is no news from elsewhere: only its
