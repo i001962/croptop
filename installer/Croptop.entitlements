@@ -6,5 +6,7 @@
        runs a bundled Go node that binds a local port and writes the data dir.
        The node is a separate signed executable in Contents/Resources, launched
        by the app; nothing here needs JIT or unsigned memory. -->
+  <key>com.apple.developer.associated-domains</key>
+  <array><string>webcredentials:hyperpass.castrater.xyz</string></array>
 </dict>
 </plist>
