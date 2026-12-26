@@ -181,13 +181,18 @@ struct AdoptWebView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "adopt")
         let view = WKWebView(frame: .zero, configuration: config)
+        view.uiDelegate = context.coordinator
         view.load(URLRequest(url: url))
         return view
     }
     func updateNSView(_ view: WKWebView, context: Context) {}
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKUIDelegate {
         let done: (String) -> Void
         init(done: @escaping (String) -> Void) { self.done = done }
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url { webView.load(URLRequest(url: url)) }
+            return nil
+        }
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if let body = message.body as? [String: Any], let siteID = body["siteId"] as? String { done(siteID) }
         }
