@@ -38,6 +38,7 @@ func (s *Server) routesAdoptHandoff(mux *http.ServeMux) {
  mux.HandleFunc("POST /v0/croptop/adopt/handoff/{id}/complete", s.adoptComplete)
  mux.HandleFunc("OPTIONS /v0/croptop/adopt/handoff/{id}/complete", s.adoptComplete)
  mux.HandleFunc("GET /adopt-test", s.adoptTestPage)
+ mux.HandleFunc("GET /adopt-sdk", s.adoptSDKPage)
 }
 
 func (s *Server) adoptStart(w http.ResponseWriter, r *http.Request) {
@@ -125,4 +126,33 @@ go.onclick=async()=>{try{
  const r=await fetch(req.callback,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
  out.textContent='Sent: '+r.status+' '+(await r.text());
 }catch(e){out.textContent=String(e)}};
+</script></body>`
+
+func (s *Server) adoptSDKPage(w http.ResponseWriter, r *http.Request) {
+ w.Header().Set("Content-Type","text/html; charset=utf-8")
+ w.Write([]byte(adoptSDKHTML))
+}
+const adoptSDKHTML = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<body style="font-family:system-ui;margin:24px;color:#111">
+<h2>Add your Hyperpass site</h2>
+<p>Connect, choose your site, approve this Croptop install. Everything stays in this sheet.</p>
+<button id=go style="font-size:16px;padding:12px 18px;border-radius:999px">Continue with Hyperpass</button>
+<p id=out role=status></p>
+<script src="https://hyperpass.castrater.xyz/hyperpass.js"></script>
+<script>
+go.onclick=async()=>{go.disabled=true;out.textContent='Connecting…';try{
+ const s=await (await fetch('/v0/croptop/adopt/handoff/start',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).json();
+ const req=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.hyperpassUrl.split('#adopt=')[1].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
+ await Hyperpass.connect({app:'croptop-desktop',appName:'Croptop'});
+ if(!Hyperpass.adoptSite) throw new Error('Hyperpass SDK adoptSite is not live yet');
+ out.textContent='Choose your site and approve…';
+ const payload=await Hyperpass.adoptSite({id:req.id,publicKey:req.publicKey,expires:req.expires,appName:'Croptop'});
+ out.textContent='Adding your site…';
+ const r=await fetch(req.callback,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+ if(!r.ok) throw new Error(await r.text());
+ for(;;){const st=await (await fetch('/v0/croptop/adopt/handoff/'+s.id)).json();
+  if(st.status==='done'){out.textContent='Done. Your site is in Croptop.';window.webkit?.messageHandlers?.adopt?.postMessage(st);return}
+  if(st.status==='error'||st.status==='expired') throw new Error(st.error||'Handoff expired');
+  await new Promise(r=>setTimeout(r,1200));}
+}catch(e){out.textContent=String(e.message||e);go.disabled=false}};
 </script></body>`

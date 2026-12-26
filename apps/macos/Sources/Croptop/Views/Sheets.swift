@@ -1,6 +1,7 @@
 // New site and Follow: the two small forms that come up as sheets.
 import SwiftUI
 import AppKit
+import WebKit
 
 struct NewSiteSheet: View {
     private enum Mode: String, CaseIterable {
@@ -44,11 +45,10 @@ struct NewSiteSheet: View {
                     .controlSize(.small).labelsHidden().font(Theme.formText)
                     .fixedSize(horizontal: true, vertical: true)
                     if mode == .adopt {
-                        Text("Continue with Hyperpass, approve this Croptop install, and your site arrives here. No PEM to download or paste.")
-                            .font(Theme.formText)
-                        if let testURL {
-                            Link("Open local test approve page", destination: testURL).font(Theme.formHelp)
+                        AdoptWebView(url: API.shared.url("/adopt-sdk")) { siteID in
+                            Task { await model.load(); model.sheet = nil; model.screen = .site(siteID) }
                         }
+                        .frame(height: 520)
                     }
                     if mode == .curate {
                         Labeled(title: "Sites", help: "Combine posts from these sites, with credit to the original authors. Enter one ENS name or IPNS address per line.") {
@@ -75,10 +75,12 @@ struct NewSiteSheet: View {
                 Button("Cancel") { cancelled = true; busy = false; model.sheet = nil }
                     .buttonStyle(BorderedButton(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
-                Button(busy ? (mode == .adopt ? "Waiting for Hyperpass…" : "Creating…") : (mode == .adopt ? "Continue with Hyperpass" : "Create"), action: create)
-                    .buttonStyle(BorderedButton(kind: .hot))
-                    .disabled(!canCreate)
-                    .keyboardShortcut(.defaultAction)
+                if mode != .adopt {
+                    Button(busy ? "Creating…" : "Create", action: create)
+                        .buttonStyle(BorderedButton(kind: .hot))
+                        .disabled(!canCreate)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
         .padding(Theme.content)
@@ -167,5 +169,27 @@ struct FollowSheet: View {
         .padding(Theme.content)
         .frame(width: 520)
         .background(Theme.paper)
+    }
+}
+
+
+struct AdoptWebView: NSViewRepresentable {
+    let url: URL
+    let done: (String) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(context.coordinator, name: "adopt")
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.load(URLRequest(url: url))
+        return view
+    }
+    func updateNSView(_ view: WKWebView, context: Context) {}
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        let done: (String) -> Void
+        init(done: @escaping (String) -> Void) { self.done = done }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if let body = message.body as? [String: Any], let siteID = body["siteId"] as? String { done(siteID) }
+        }
     }
 }
