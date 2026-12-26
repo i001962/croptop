@@ -60,6 +60,8 @@ type Resolver struct {
 	DataDir string
 	Store   *store.Store
 	Default fs.FS
+	Bundled fs.FS
+	BundledCID string
 	Engine  ipfs.Engine
 	Log     func(string)
 }
@@ -492,4 +494,15 @@ func differing(a, b fs.FS) []string {
 	walk(b, a)
 	sort.Strings(out)
 	return out
+}
+
+
+func (r *Resolver) EnsureBundled() error {
+ if r.Bundled == nil || r.BundledCID == "" { return nil }
+ dir := r.InstalledDir(r.BundledCID)
+ if _, err := os.Stat(filepath.Join(dir, "template.json")); err == nil { return nil }
+ if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { return err }
+ tmp := dir + ".new"; os.RemoveAll(tmp)
+ if err := os.CopyFS(tmp, r.Bundled); err != nil { return err }
+ return os.Rename(tmp, dir)
 }

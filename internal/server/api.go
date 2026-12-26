@@ -18,6 +18,7 @@ import (
 
 	"github.com/mejango/croptop/internal/publish"
 	"github.com/mejango/croptop/internal/store"
+	"github.com/mejango/croptop/internal/tpl"
 )
 
 const (
@@ -240,11 +241,14 @@ func (s *Server) createSite(w http.ResponseWriter, r *http.Request) {
 		ID: id, Name: name, About: r.FormValue("about"), IPNS: ipns, TemplateName: "Croptop",
 		Created: now, Updated: now, Archived: &f, Tags: map[string]string{}, Contributors: sources,
 	}
+	if s.Tpl != nil && s.Tpl.BundledCID != "" {
+		if err := s.Tpl.EnsureBundled(); err == nil { tpl.SetChoice(site, tpl.Choice{CID: s.Tpl.BundledCID}) }
+	}
 	if err := s.Store.SaveSite(site); err != nil {
 		writeErr(w, 500, err)
 		return
 	}
-	if meta, err := s.meta(); err == nil {
+	if meta, err := s.metaFor(site); err == nil {
 		s.Store.SaveTemplateSettings(id, meta.SettingsWithDefaults(nil))
 	}
 	if err := s.saveAvatar(site.ID, r.MultipartForm); err != nil {

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta content="True" name="HandheldFriendly">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">
+    <meta name="theme-color" content="#faf9f6">
+    <meta name="croptop-background-color" content="{{ user_settings['backgroundColor']|escape }}">
+    <meta name="croptop-foreground-color" content="{{ user_settings['foregroundColor']|escape }}">
+    <link rel="stylesheet" href="{{ assets_prefix }}assets/style.css?sha256={{ style_css_sha256 }}&t={{ build_timestamp }}">
+    <script src="{{ assets_prefix }}assets/scripts/theme.js?t={{ build_timestamp }}"></script>
+    <link rel="preload" href="{{ assets_prefix }}planet.json" as="fetch" type="application/json" crossorigin="anonymous">
+    <title>{% block title %}{{ page_title|escape }}{% endblock %}</title>
+    <script>
+      let userAgentRegex = /Planet\/\S*/;
+      window.PLANET = {
+        visitedFromPlanetClient: !!navigator.userAgent.match(userAgentRegex),
+        assetsPrefix: '{{ assets_prefix }}',
+      };
+
+      window.addEventListener('DOMContentLoaded', e => {
+        {% block dom_ready %}
+        {% endblock %}
+      });
+    </script>
+    <script>
+      let env = {};
+    </script>
+    {% if has_avatar == true %}
+    <link rel="icon" href="{{ assets_prefix }}avatar.png?t={{ build_timestamp }}" sizes="144x144">
+    <link rel="shortcut icon" href="{{ assets_prefix }}favicon.ico?t={{ build_timestamp }}" type="image/png">
+    {% endif %}
+    {% block head %}{% endblock %}
+    {% if planet.plausibleEnabled %}
+    <script defer data-domain="{{ planet.plausibleDomain }}" src="https://{{ planet.plausibleAPIServer }}/js/plausible.local.js"></script>
+    {% endif %}
+    {% if custom_code_head.count > 0 %}{{ custom_code_head }}{% endif %}
+    <style>
+    :root {
+      {% if user_settings['highlightColor'] %}
+      --link-color: {{ user_settings['highlightColor'] }};
+      {% endif %}
+    }
+    </style>
+  </head>
+  <body>
+    {% if custom_code_body_start.count > 0 %}{{ custom_code_body_start }}{% endif %}
+    <div class="wrapper">
+      <div class="main">
+        {% block top %}{% include 'top-dom.html' %}{% endblock %}
+        {% block main %}
+        {% endblock %}
+      </div>
+    </div>
+    {% if planet.croptopExtensions.count > 0 %}
+    <script>
+    (() => {
+      const body = document.getElementById("body-dom");
+      const feed = document.getElementById("post-frames-container");
+      const header = document.getElementById("post-header");
+      const end = document.getElementById("post-custom") || document.getElementById("post-content");
+      if (!body || !header || !end) return;
+
+      function slot(element, position) {
+        const container = document.createElement("div");
+        element.insertAdjacentElement(position, container);
+        return container;
+      }
+      const slots = {
+        "site-header": slot(body, "afterbegin"),
+        "site-footer": slot(body, "beforeend"),
+        "post-header": slot(header, "afterend"),
+        "post-footer": slot(end, "afterend")
+      };
+      if (feed) slots["above-feed"] = slot(feed, "beforebegin");
+
+      // Serialized into srcdoc before package code. Each request has its own
+      // reply port so a later navigation cannot receive an earlier response.
+      function storageClient(token, mode) {
+        function request(op, key, value) {
+          return new Promise((resolve, reject) => {
+            const {port1, port2} = new MessageChannel();
+            const timeout = setTimeout(() => {
+              port1.close();
+              reject(Error("Storage unavailable"));
+            }, 5000);
+            port1.onmessage = ({data}) => {
+              clearTimeout(timeout);
+              port1.close();
+              if (data.error) reject(Error(data.error));
+              else resolve(data.value);
+            };
+            parent.postMessage({type:"croptop:storage", token, op, key, value}, "*", [port2]);
+          });
+        }
+        window.croptopExtension.storage = {
+          mode, get: key => request("get", key),
+          set: (key, value) => request("set", key, value),
+          delete: key => request("delete", key)
+        };
+      }
+
+      // The widget can request a link. Only a reader can follow it.
+      function signInEndpoint(pkg, origins) {
+        if (true !== pkg.signInEnabled || !origins.includes(pkg.signInOrigin)) return;
+        const path = pkg.signInPath === undefined ? "/croptop/sign-in" : pkg.signInPath;
+        if (typeof path !== "string" || path.length > 256 || !path.startsWith("/") ||
+            /[^A-Za-z0-9._~/-]/.test(path) || path.includes("//")) return;
+        const target = new URL(path, pkg.signInOrigin);
+        if (target.origin === pkg.signInOrigin && target.pathname === path) return target.href;
+      }
+
+      function signInClient(token) {
+        window.croptopExtension.requestSignIn = request => {
+          parent.postMessage({type:"croptop:sign-in", token, request}, "*");
+        };
+      }
+      const signIns = new WeakMap();
+      window.addEventListener("message", event => {
+        if (event.origin !== "null" || event.data?.type !== "croptop:sign-in") return;
+        const grant = signIns.get(event.source);
+        if (!grant || !grant.el.isConnected || grant.token !== event.data.token) return;
+        const {request} = event.data;
+        if (request === null) {
+          grant.link.remove();
+          return;
+        }
+        if (grant.link.isConnected || typeof request !== "string" || !/^[a-zA-Z0-9_-]{16,128}$/.test(request)) return;
+        const target = new URL(grant.endpoint);
+        target.searchParams.set("request", request);
+        target.searchParams.set("site", grant.site);
+        target.searchParams.set("extension", grant.id);
+        grant.link.href = target.href;
+        grant.el.after(grant.link);
+      });
+
+      function sizeClient(token) {
+        let observer;
+        window.croptopExtension.autoResize = () => {
+          if (observer) return;
+          document.body.style.display = "flow-root";
+          observer = new ResizeObserver(() => {
+            const height = Math.ceil(document.body.getBoundingClientRect().height);
+            parent.postMessage({type:"croptop:size", token, height}, "*");
+          });
+          observer.observe(document.body, {box:"border-box"});
+        };
+      }
+      const sizes = new WeakMap();
+      window.addEventListener("message", event => {
+        if (event.origin !== "null" || event.data?.type !== "croptop:size") return;
+        const grant = sizes.get(event.source);
+        if (!grant || !grant.el.isConnected || grant.token !== event.data.token) return;
+        const height = event.data.height;
+        if (Number.isFinite(height)) grant.el.height = Math.min(1200, Math.max(32, Math.ceil(height)));
+      });
+
+      // Build groups before mounting so a feed connection also names post widgets.
+      const providers = new WeakMap();
+      const groups = new Map();
+      function identityBridge(pkg, endpoint) {
+        if (true !== pkg.identityEnabled || pkg.signInOrigin === location.origin) return;
+        const {bridgeReviewType:review, bridgeResultType:result} = pkg;
+        for (const type of [review, result]) {
+          if (type === undefined) continue;
+          if (typeof type !== "string" || type.length > 128 ||
+              !/^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*$/.test(type)) return;
+        }
+        const types = review && result ? {review, result} : {review:"croptop:review", result:"croptop:result"};
+        // This map lives only for the current site document.
+        if (true !== pkg.shareIdentity) return {...types, members:[pkg.name]};
+        const key = JSON.stringify([endpoint, types.review, types.result]);
+        if (!groups.has(key)) groups.set(key, {...types, members:[]});
+        const group = groups.get(key);
+        group.members.push(pkg.name);
+        return group;
+      }
+
+      function identityClient(token) {
+        function ask(action, request) {
+          return new Promise((resolve, reject) => {
+            const {port1, port2} = new MessageChannel();
+            const timer = setTimeout(() => {
+              port1.close();
+              reject(Error("Provider unavailable"));
+            }, 125000);
+            port1.onmessage = ({data}) => {
+              clearTimeout(timer);
+              port1.close();
+              if (data.error) reject(Error(data.error));
+              else resolve(data.value);
+            };
+            parent.postMessage({type:"croptop:identity", token, action, request}, "*", [port2]);
+          });
+        }
+        window.addEventListener("message", event => {
+          if (event.source === parent && event.data === "croptop:identity-changed") {
+            window.dispatchEvent(new Event("croptop:identity-changed"));
+          }
+        });
+        window.croptopExtension.identity = {
+          current: () => ask("current"),
+          disconnect: () => ask("disconnect"),
+          connect: request => ask("connect", request),
+          approve: request => ask("approve", request)
+        };
+      }
+
+      // One document, one site. Only the provider authenticates and signs.
+      const accounts = new Map();
+      function notifyAccountChange(scope) {
+        // Send no account data. Each subscriber must use its own grant to read it.
+        for (const frame of document.querySelectorAll("iframe[data-extension]")) {
+          if (signIns.get(frame.contentWindow)?.bridge === scope) {
+            frame.contentWindow.postMessage("croptop:identity-changed", "*");
+          }
+        }
+      }
+      function placeAccounts() {
+        const slot = slots[postId ? "post-header" : "site-header"];
+        for (const {control} of accounts.values()) slot.prepend(control);
+      }
+      let pending;
+      function disconnect(scope) {
+        if (pending?.scope === scope) pending.cancel();
+        accounts.get(scope)?.control.remove();
+        if (accounts.delete(scope)) notifyAccountChange(scope);
+      }
+      function remember(scope, label, origin) {
+        accounts.get(scope)?.control.remove();
+        const control = document.createElement("button");
+        control.className = "square-button";
+        control.style.overflowWrap = "anywhere";
+        control.textContent = "Disconnect " + label + " from " + origin;
+        control.onclick = () => disconnect(scope);
+        accounts.set(scope, {label, control});
+        notifyAccountChange(scope);
+        placeAccounts();
+      }
+      window.addEventListener("message", event => {
+        if (event.origin !== "null" || event.data?.type !== "croptop:identity") return;
+        const grant = signIns.get(event.source);
+        const port = event.ports[0];
+        if (!port || !grant?.bridge || !grant.el.isConnected || grant.token !== event.data.token) return;
+        const {action, request} = event.data;
+        const {el, endpoint, site, id, postId} = grant;
+        const scope = grant.bridge;
+        const account = accounts.get(scope)?.label || null;
+        function reply(value, error) {
+          port.postMessage({value, error});
+          port.close();
+        }
+        if (action === "current") return reply(account);
+        if (action === "disconnect") {
+          disconnect(scope);
+          return reply(null);
+        }
+        const connecting = action === "connect";
+        if ((!connecting && (action !== "approve" || !account)) ||
+            typeof request !== "string" || !/^[a-zA-Z0-9_-]{16,128}$/.test(request)) {
+          return reply(null, "Invalid provider request");
+        }
+        if (pending) return reply(null, "Another request is pending");
+        const target = new URL(endpoint);
+        const nonce = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        const button = document.createElement("button");
+        button.className = "square-button";
+        button.style.overflowWrap = "anywhere";
+        button.textContent = (connecting ? "Connect" : "Review request") + " at " + target.origin + " for " + el.title;
+        if (connecting && scope.members.length > 1) {
+          button.textContent += ". Share your public account with " + scope.members.join(", ");
+        }
+        const dialog = document.createElement("dialog");
+        dialog.setAttribute("aria-label", button.textContent);
+        dialog.style.cssText = "width:min(460px,85vw);max-height:90vh;padding:12px;box-sizing:border-box";
+        const frame = document.createElement("iframe");
+        frame.title = "Review at " + target.origin;
+        frame.style.cssText = "width:100%;height:58vh;border:0;display:block";
+        frame.referrerPolicy = "no-referrer";
+        frame.setAttribute("sandbox","allow-scripts allow-same-origin allow-forms");
+        frame.allow = "publickey-credentials-get " + target.origin;
+        const cancel = () => finish(null, "Cancelled");
+        const timer = setTimeout(cancel, 120000);
+        const close = document.createElement("button");
+        close.className = "square-button";
+        close.textContent = "Cancel";
+        close.onclick = cancel;
+        pending = {scope, cancel};
+        function finish(value, error) {
+          if (pending?.cancel !== cancel) return;
+          clearTimeout(timer);
+          window.removeEventListener("message", receive);
+          dialog.remove();
+          button.remove();
+          close.remove();
+          pending = null;
+          reply(value, error);
+        }
+        function receive(result) {
+          if (!el.isConnected || !dialog.open || result.origin !== target.origin ||
+              result.source !== frame.contentWindow || result.data?.type !== grant.bridge.result ||
+              result.data.nonce !== nonce) return;
+          const {approved, account:label} = result.data;
+          if (true !== approved) return cancel();
+          if (connecting) {
+            if (typeof label !== "string" || !label.trim() || label.length > 128) return cancel();
+            remember(scope, label, target.origin);
+            finish(label);
+          } else if (label === account) finish(true);
+          else cancel();
+        }
+        button.onclick = click => {
+          if (!click.isTrusted || !el.isConnected || pending?.cancel !== cancel) return;
+          button.remove();
+          dialog.oncancel = cancel;
+          dialog.append(button.textContent, frame, close);
+          target.searchParams.set("bridge", "1");
+          frame.onload = () => frame.contentWindow?.postMessage({
+            type:grant.bridge.review, nonce, action, request, site, extension:id, postId, account
+          }, target.origin);
+          window.addEventListener("message", receive);
+          frame.src = target.href;
+          document.body.append(dialog);
+          dialog.showModal();
+        };
+        el.after(button, close);
+      });
+      window.addEventListener("croptop:navigate", () => pending?.cancel());
+
+      const memory = new Map();
+      const grants = new WeakMap();
+      const limit = 64 * 1024;
+      window.addEventListener("message", event => {
+        if (event.origin !== "null" || event.data?.type !== "croptop:storage") return;
+        const grant = grants.get(event.source);
+        const reply = event.ports[0];
+        if (!reply || !grant || !grant.el.isConnected || grant.token !== event.data.token) return;
+        const {name, mode} = grant;
+        const {op, key, value} = event.data;
+        try {
+          if (typeof key !== "string" || !key.length || key.length > 128 ||
+              !["get","set","delete"].includes(op) || (op === "set" && typeof value !== "string")) {
+            return reply.postMessage({error:"Invalid storage request"});
+          }
+          const raw = mode === "local" ? localStorage.getItem(name) : memory.get(name);
+          const entries = new Map(JSON.parse(raw ?? "[]"));
+          if (op === "get") {
+            const result = entries.get(key);
+            return reply.postMessage({value:typeof result === "string" ? result : null});
+          }
+          if (op === "set") entries.set(key, value);
+          else entries.delete(key);
+          const next = JSON.stringify([...entries]);
+          if (new TextEncoder().encode(next).length > limit) {
+            return reply.postMessage({error:"Storage exceeds 64 KiB"});
+          }
+          if (mode === "local") {
+            if (entries.size) localStorage.setItem(name, next);
+            else localStorage.removeItem(name);
+          } else {
+            memory.set(name, next);
+          }
+          reply.postMessage({});
+        } catch {
+          reply.postMessage({error:"Storage unavailable"});
+        } finally {
+          reply.close();
+        }
+      });
+
+      function mountFrame(pkg, site, postId) {
+        const origins = pkg.origins.map(value => {
+          const url = new URL(value);
+          if (url.protocol !== "https:" || value !== url.origin || /[^a-z0-9.:/-]/.test(value)) throw Error();
+          return url.origin;
+        });
+        const settings = Object.fromEntries(pkg.fields.map(f => [f.key, f.value]));
+        const context = JSON.stringify({siteId:site.id, ipns:site.ipns, postId, settings, origins}).replace(/</g, "\\u003c");
+        const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; " +
+          "style-src 'unsafe-inline'; img-src data:; connect-src " + (origins.join(" ") || "'none'");
+        const el = document.createElement("iframe");
+        el.title = pkg.name;
+        el.dataset.extension = pkg.id;
+        el.setAttribute("sandbox", "allow-scripts");
+        el.referrerPolicy = "no-referrer";
+        el.style.cssText = "display:block;width:100%;border:0;margin:12px 0";
+        el.height = Math.min(1200, Math.max(32, Number(pkg.height)));
+        const token = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        let bootstrap = ';(' + sizeClient.toString() + ')("' + token + '");', grant;
+        const identity = site.ipns || site.id;
+        if (identity && ["memory","local"].includes(pkg.storage)) {
+          const name = "croptop:storage:v1:" + JSON.stringify([identity, pkg.id]);
+          grant = {el, token, name, mode:pkg.storage};
+          bootstrap += ';(' + storageClient.toString() + ')("' + token + '","' + pkg.storage + '");';
+        }
+        let signIn;
+        const {endpoint, bridge} = providers.get(pkg) || {};
+        if (endpoint) {
+          const link = document.createElement("a");
+          link.className = "square-button";
+          link.style.overflowWrap = "anywhere";
+          link.textContent = "Sign in at " + pkg.signInOrigin + " for " + pkg.name;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          signIn = {el, token, link, endpoint, site:identity, id:pkg.id, bridge, postId};
+          if (bridge) bootstrap += ';(' + identityClient.toString() + ')("' + token + '");';
+          bootstrap += ';(' + signInClient.toString() + ')("' + token + '");';
+        }
+        el.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+          '<meta name="referrer" content="no-referrer"><style>body{margin:0;font:16px/1.4 system-ui;overflow-wrap:anywhere}</style>' +
+          '<body><script>window.croptopExtension=' + context + bootstrap + '<\/script>' + pkg.html;
+        slots[pkg.slot].append(el);
+        sizes.set(el.contentWindow, {el, token});
+        if (grant) grants.set(el.contentWindow, grant);
+        if (signIn) signIns.set(el.contentWindow, signIn);
+      }
+
+      let site, postId = null;
+      function mount(postSlots) {
+        if (!site || (postSlots && !postId)) return;
+        for (const pkg of site.croptopExtensions) {
+          try {
+            if (!Object.hasOwn(slots, pkg.slot) || pkg.slot.startsWith("post-") !== postSlots) continue;
+            mountFrame(pkg, site, postSlots ? postId : null);
+          } catch { console.warn("Skipped an invalid Croptop extension"); }
+        }
+      }
+      window.addEventListener("croptop:navigate", event => {
+        slots["post-header"].replaceChildren();
+        slots["post-footer"].replaceChildren();
+        postId = event.detail.postId;
+        placeAccounts();
+        mount(true);
+      });
+      function ready(data) {
+        if (site || !Array.isArray(data.croptopExtensions)) return;
+        site = data;
+        for (const pkg of site.croptopExtensions) {
+          try {
+            const endpoint = (site.ipns || site.id) && signInEndpoint(pkg, pkg.origins);
+            if (endpoint) providers.set(pkg, {endpoint, bridge:identityBridge(pkg, endpoint)});
+          } catch { console.warn("Skipped an invalid provider declaration"); }
+        }
+        mount(false);
+        mount(true);
+      }
+      if (feed) {
+        window.addEventListener("croptop:feed", event => ready(event.detail), {once:true});
+      } else {
+        fetch("{{ assets_prefix }}planet.json").then(r => r.json()).then(ready)
+          .catch(() => console.warn("Site extensions unavailable"));
+      }
+    })();
+    </script>
+    {% endif %}
+    {% if custom_code_body_end.count > 0 %}{{ custom_code_body_end }}{% endif %}
+  </body>
+</html>

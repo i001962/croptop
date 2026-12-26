@@ -1,0 +1,726 @@
+<div id="top-dom">
+  <div id="top-dom-shrink-wrapper">
+    <div id="header-container">
+      {% if has_avatar == true %}
+      <img src="{{ assets_prefix }}avatar.png" width="72" height="72" id="header-avatar">
+      {% endif %}
+      <div id="header-info">
+        <div id="header-top">
+          <div id="header-title"><span id="header-title-button">{{ planet.name }}</span></div>
+          <div id="author-byline" hidden></div>
+          <div id="header-aux">
+            <span id="follow-author"></span>
+            <span id="hpbar" aria-label="Identity"></span>
+            <button id="theme-button" type="button" class="square-button" aria-label="Switch to dark theme" title="Toggle theme" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+            <button id="follow-button" type="button" class="square-button" aria-label="Follow this site" title="Follow this site" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 6 0 0 1 14 0v1M19 7v6M16 10h6"/></svg></button>
+            <button id="fork-button" type="button" class="square-button" aria-label="Make your own site" title="Make your own site"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></svg></button>
+            <a id="rss-button" class="square-button" href="{{ assets_prefix }}rss.xml" target="_blank" aria-label="RSS feed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="5" cy="19" r="1" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="subheader-container">
+      {% if page_description_html.count > 0 %}<div id="subheader-about">{{ page_description_html }}</div>{% endif %}
+      <div id="nav-container">
+        <div id="nav">
+          {% for item in site_navigation %}
+          <a href="{% if item.externalLink.count > 0 %}{{ item.externalLink }}{% else %}{{ assets_prefix }}{{ item.slug }}/{% endif %}" class="{% if article.slug == item.slug %}nav-current{% else %}nav-item{% endif %}"{% if item.externalLink.count > 0 %} target="_blank"{% endif %}>{{ item.title }}</a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<dialog id="follow-dialog" aria-labelledby="follow-title">
+  <form method="dialog">
+    <button class="square-button exit-button mobile-padding" aria-label="Close"><span class="exit-button-text">×</span></button>
+    <h2 id="follow-title">Follow {{ planet.name|escape }}</h2>
+  </form>
+  <p>Croptop checks for new posts and helps host this site by keeping a copy on your device.</p>
+  <div class="follow-actions">
+    <a class="square-button" id="follow-mac">Open in Mac app</a>
+    <a class="square-button" id="follow-console" target="_blank" rel="noreferrer">Open in web</a>
+  </div>
+  <p>Or click + beside Following in Croptop and paste this address.</p>
+  <div class="follow-actions">
+    <input aria-label="Site address" readonly value="{{ planet_ipns|escape }}">
+    <button type="button" class="square-button" aria-live="polite">Copy</button>
+  </div>
+  <a href="https://crop.top/" target="_blank" rel="noreferrer">Get Croptop</a>
+</dialog>
+<script>
+  (() => {
+    const dialog = document.getElementById("follow-dialog");
+    const address = dialog.querySelector("input");
+    if (!/^k51[a-z0-9]{59}$/.test(address.value)) return;
+    const button = document.getElementById("follow-button");
+    const copy = dialog.querySelector('button[type="button"]');
+    // Only the Mac app registers the follow URL. iPad can report MacIntel.
+    const mac = document.getElementById("follow-mac");
+    if (/^Mac/i.test(navigator.platform) && navigator.maxTouchPoints < 2) {
+      mac.href = "croptop://follow/" + address.value;
+    } else {
+      mac.remove();
+    }
+    document.getElementById("follow-console").href = "http://127.0.0.1:8086/#/follow/" + address.value;
+    button.hidden = false;
+    button.onclick = () => {
+      copy.textContent = "Copy";
+      dialog.showModal();
+    };
+    address.onclick = () => address.select();
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(address.value);
+        copy.textContent = "Copied";
+      } catch {
+        address.focus();
+        address.select();
+        copy.textContent = "Copy manually";
+      }
+    };
+    dialog.addEventListener("keydown", event => {
+      if (event.key === "Escape") event.stopPropagation();
+    });
+  })();
+
+
+  const adjustSubheaderPlacement = () => {
+    const subheaderContainer = document.getElementById('subheader-container');
+    const headerAvatar = document.getElementById('header-avatar');
+
+    // If there's an avatar, shift the subheader's placement next to it.
+    if (headerAvatar) {
+      subheaderContainer.classList.add('shifted');
+    }
+  }
+
+  const showNav = () => {
+    const topDomShrinkWrapper = document.getElementById('top-dom-shrink-wrapper');
+    const subheaderAbout = document.getElementById('subheader-about');
+    const navContainer = document.getElementById('nav-container');
+    const nav = document.getElementById('nav');
+    const headerContainer = document.getElementById('header-container');
+    const subheaderContainer = document.getElementById('subheader-container');
+    const headerAvatar = document.getElementById('header-avatar');
+    const headerTitle = document.getElementById('header-title');
+    const headerAux = document.getElementById('header-aux');
+    navContainer.style.display = nav.children.length == 0 ? "none" :  "block";
+    if (subheaderAbout) subheaderAbout.style.display = "block";
+    if (headerAvatar) headerAvatar.classList.remove("small");
+    headerTitle.classList.remove("small");
+    headerAux.classList.remove("small");
+    headerContainer.classList.remove("small");
+    const expandedHeight = headerContainer.offsetHeight + subheaderContainer.offsetHeight + parseInt(window.getComputedStyle(subheaderContainer).marginTop);
+    topDomShrinkWrapper.style.height = Math.max(headerContainer.offsetHeight, expandedHeight) + "px";
+  }
+
+  const hideNav = () => {
+    const topDom = document.getElementById('top-dom');
+    const topDomShrinkWrapper = document.getElementById('top-dom-shrink-wrapper');
+    const subheaderAbout = document.getElementById('subheader-about');
+    const navContainer = document.getElementById('nav-container');
+    const headerContainer = document.getElementById('header-container');
+    const subheaderContainer = document.getElementById('subheader-container');
+    const headerAvatar = document.getElementById('header-avatar');
+    const headerTitle = document.getElementById('header-title');
+    const headerAux = document.getElementById('header-aux');
+    navContainer.style.display = "none";
+    if (subheaderAbout) subheaderAbout.style.display = "none";
+    if (headerAvatar) headerAvatar.classList.add("small");
+    headerTitle.classList.add("small");
+    headerAux.classList.add("small");
+    headerContainer.classList.add("small");
+    topDomShrinkWrapper.style.height = headerContainer.offsetHeight + "px";
+  }
+
+  const setupForking = () => {
+    const modal = document.getElementById("fork-modal");
+    const button = document.getElementById("fork-button");
+    const close = modal.querySelector(".exit-button");
+    let previousOverflow;
+    button.onclick = () => {
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      modal.style.display = "block";
+      toggleNavVisibility();
+      const headerHeight = document.getElementById("top-dom").offsetHeight;
+      modal.style.paddingTop = headerHeight + "px";
+      modal.style.height = `calc(100vh - ${headerHeight}px)`;
+      close.focus({preventScroll: true});
+    };
+    close.onclick = () => {
+      document.body.style.overflow = previousOverflow;
+      modal.style.display = "none";
+      toggleNavVisibility();
+      button.focus({preventScroll: true});
+    };
+    modal.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        close.click();
+      }
+    });
+  }
+
+  const titleButton = document.getElementById('header-title-button');
+  titleButton.addEventListener('click', () => {
+    {% if current_item_type == "blog" %}
+    window.location.href = '../';
+    {% else %}
+    window.location.href = './';
+    {% endif %}
+  });
+
+  const themeButton = document.getElementById('theme-button');
+  if (themeButton && window.croptopTheme) {
+    const syncThemeButton = (mode) => {
+      const dark = mode === "dark";
+      themeButton.setAttribute("aria-pressed", String(dark));
+      themeButton.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      themeButton.title = dark ? "Switch to light theme" : "Switch to dark theme";
+    };
+    syncThemeButton(window.croptopTheme.get());
+    themeButton.addEventListener("click", () => {
+      syncThemeButton(window.croptopTheme.toggle());
+    });
+  }
+</script>
+<!-- Snap CMS experiment: site-level identity + FTUE in template chrome.
+     Hyperpass SDK owns create-ID, passkey, and scope consent; this
+     template wraps it with choice/name/first-action states.
+     Extensions inherit identity via the hp-bridge relay below. -->
+<dialog id="ftue-dialog" aria-labelledby="ftue-title">
+  <button type="button" class="ftue-close" aria-label="Close">×</button>
+  <div class="ftue-step" data-step="choice">
+    <h2 id="ftue-title">Your ID for {{ planet.name|escape }}</h2>
+    <p>One ID works across Hypersnap apps and sites. Your existing Farcaster ID counts.</p>
+    <button type="button" class="ftue-secondary" data-ftue="have">I have a Hypersnap ID</button>
+    <button type="button" class="ftue-primary" data-ftue="get">Create new Hypersnap ID</button>
+
+  </div>
+  <div class="ftue-step" data-step="name" hidden>
+    <h2>What should people call you?</h2>
+    <p>This name shows next to your posts and comments. You can change it later.</p>
+    <input id="ftue-name" type="text" maxlength="64" autocomplete="name"
+      placeholder="Display name" aria-label="Display name">
+    <button type="button" class="ftue-primary" data-ftue="continue">Continue</button>
+    <button type="button" class="ftue-secondary" data-ftue="skip">Skip for now</button>
+    <button type="button" class="ftue-back" data-ftue="back">Back</button>
+  </div>
+</dialog>
+<div id="ftue-banner" hidden></div>
+<script src="https://hyperpass.castrater.xyz/hyperpass.js"></script>
+<script>
+(function(){
+  // Hyperpass template config: Template settings in the console
+  // (template.json schema), baked at publish. Clone setup: set
+  // Author FID + app name there, publish. Defaults keep a fresh
+  // clone working; blank owner FID hides Follow author.
+  var APP="{{ user_settings['hyperpassApp']|escape }}" ||
+    "{{ planet.name|escape }}".toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") ||
+    "hyperpass-site";
+  var OWNER_FID="{{ user_settings['hyperpassOwnerFid']|escape }}";
+  var COMMENTS_ON="{{ user_settings['hyperpassComments']|escape }}" || "true";
+  var NODE=String("{{ user_settings['hypersnapNode']|escape }}" ||
+    "https://hypersnap.castrater.xyz").replace(/\/$/,"");
+  var SCOPES=["cast.publish","reaction.like","reaction.remove","link.follow","link.unfollow"];
+  var pendingFollow=false, following=null, followBusy=false, followSeq=0;
+  var bar=document.getElementById("hpbar");
+  var dialog=document.getElementById("ftue-dialog");
+  var banner=document.getElementById("ftue-banner");
+  // Single-modal invariant: FTUE dialog XOR provider overlay.
+  // Provider pending blocks FTUE reopen (header/composer taps
+  // during consent used to stack FTUE over provider modal).
+  var providerPending=0;
+  function providerStart(){ providerPending++; if(dialog.open) dialog.close(); }
+  function providerEnd(){ providerPending=Math.max(0,providerPending-1); }
+  async function withProvider(fn){
+    providerStart();
+    try{ return await fn(); }
+    finally{ providerEnd(); render(Hyperpass.session()); }
+  }
+  if(!window.Hyperpass){
+    if(bar){ bar.innerHTML='<button type="button" class="square-button" disabled title="Hyperpass unavailable">Sign in unavailable</button>'; }
+    return;
+  }
+  try{ Hyperpass.configure({ui:{placement:"modal",label:"Connect with Hypersnap",chipFormat:"name"}}); }
+  catch(err){
+    if(bar){ bar.innerHTML='<button type="button" class="square-button" disabled title="Hyperpass unavailable">Sign in unavailable</button>'; }
+    return;
+  }
+  function esc(s){ var d=document.createElement("div"); d.textContent=s||""; return d.innerHTML; }
+  function initials(sess){
+    var n=(sess.displayName||"").trim();
+    if(n) return n.split(/\s+/).slice(0,2).map(function(w){return w[0].toUpperCase();}).join("");
+    return "F"+String(sess.fid||"").slice(-2);
+  }
+  function flag(key){ try{ return localStorage.getItem(key); }catch(e){ return null; } }
+  function setFlag(key){ try{ localStorage.setItem(key,"1"); }catch(e){} }
+  function showBanner(html){
+    banner.innerHTML=html+'<button type="button" class="ftue-banner-close" aria-label="Dismiss">×</button>';
+    banner.hidden=false;
+    banner.querySelector(".ftue-banner-close").onclick=function(){ banner.hidden=true; };
+  }
+  function firstAction(sess, nameNote){
+    var key="snapcms-ftue-done-"+sess.fid;
+    if(flag(key)) return;
+    setFlag(key);
+    var who=sess.displayName?(", "+esc(sess.displayName)):"";
+    showBanner("<strong>You're in"+who+".</strong> "+
+      (nameNote?esc(nameNote)+" ":"")+
+      "Follow the author, comment on a post, or play a snap. "+
+      '<button type="button" class="ftue-link" data-ftue-recovery>Save your recovery</button>');
+    var rec=banner.querySelector("[data-ftue-recovery]");
+    if(rec) rec.onclick=function(){
+      banner.hidden=true;
+      openAccount();
+    };
+  }
+
+  function openAccount(){
+    if(providerPending) return;
+    providerStart();
+    Hyperpass.account({sections:["account","security","move"]});
+    var iv=setInterval(function(){
+      var open=[...document.querySelectorAll("iframe")]
+        .some(function(f){ return /\/auth/.test(f.src||"") &&
+          f.offsetParent!==null; });
+      if(!open){ clearInterval(iv); providerEnd();
+        render(Hyperpass.session()); }
+    },400);
+    setTimeout(function(){ clearInterval(iv);
+      if(providerPending>0){ providerEnd(); render(Hyperpass.session()); }
+    },300000);
+  }
+  // Actions request the full template scope set first, so a consent
+  // modal always shows complete context (follow + unfollow + post +
+  // like), never a lone scope. Silent when all already granted.
+  var scopesReadyFor = null;
+  async function ensureScopes(){
+    var sess = Hyperpass.session();
+    if (!sess) return null;
+    if (scopesReadyFor === String(sess.fid)) return sess;
+    // Granted scopes persist across page loads; reconnecting here
+    // flashed the consent modal on every first comment. Silent
+    // vault request below is the real check, consent fallback
+    // covers a revoked or expired grant.
+    if (flag("snapcms-scopes-"+APP+"-"+sess.fid)) {
+      scopesReadyFor = String(sess.fid); return sess; }
+    sess = await withProvider(function(){ return Hyperpass.connect({app:APP, scopes:SCOPES}); });
+    scopesReadyFor = String(sess.fid);
+    setFlag("snapcms-scopes-"+APP+"-"+sess.fid);
+    render(sess);
+    return sess;
+  }
+  async function hpRequest(req){
+    await ensureScopes();
+    return withProvider(function(){
+      return Hyperpass.request(Object.assign({scopes:SCOPES}, req)); });
+  }
+  var authorProfile=null, unfollowArmed=false;
+  function renderByline(){
+    var el=document.getElementById("author-byline"); if(!el) return;
+    if(!OWNER_FID){ el.hidden=true; return; }
+    el.hidden=false; el.innerHTML="";
+    var av=document.createElement("span"); av.className="author-avatar";
+    if(authorProfile && authorProfile.pfp){
+      var img=document.createElement("img"); img.alt=""; img.src=authorProfile.pfp; av.appendChild(img);
+    } else av.textContent="·";
+    var nm=document.createElement("span"); nm.className="author-name";
+    nm.textContent=(authorProfile && authorProfile.name) || "Author";
+    el.append(av,nm);
+  }
+  async function loadAuthor(){
+    if(!OWNER_FID) return;
+    try{ var pr=await loadProfiles([OWNER_FID]);
+      if(pr[OWNER_FID]) authorProfile=pr[OWNER_FID];
+    }catch(e){}
+    renderByline(); renderFollow(Hyperpass.session());
+  }
+  function renderFollow(sess){
+    renderByline();
+    var mount=document.getElementById("follow-author");
+    if(!mount) return;
+    mount.innerHTML="";
+    if(!OWNER_FID) return;
+    var b=document.createElement("button");
+    b.type="button"; b.className="ftue-pill ftue-follow";
+    if(sess && String(sess.fid)===OWNER_FID){
+      b.textContent="Settings"; b.title="Your site, your account";
+      b.onclick=function(){ openAccount(); };
+      mount.appendChild(b); return;
+    }
+    if(!sess){ b.textContent="Follow"; }
+    else if(following===null){ b.textContent="···"; b.disabled=true;
+      b.setAttribute("aria-label","Checking follow state"); }
+    else if(following && unfollowArmed){ b.textContent="Unfollow?";
+      b.className+=" ftue-follow-danger"; }
+    else if(following){ b.textContent="Following";
+      b.setAttribute("aria-pressed","true"); b.title="Tap to unfollow"; }
+    else b.textContent="Follow";
+    b.disabled=b.disabled||followBusy;
+    b.onclick=async function(){
+      if(!Hyperpass.session()){ pendingFollow=true; openFtue(); return; }
+      if(following && !unfollowArmed){ unfollowArmed=true;
+        renderFollow(Hyperpass.session());
+        setTimeout(function(){ if(unfollowArmed){ unfollowArmed=false;
+          renderFollow(Hyperpass.session()); } },4000);
+        return; }
+      unfollowArmed=false;
+      await toggleFollow();
+    };
+    mount.appendChild(b);
+  }
+  async function refreshFollowing(sess){
+    var seq=followSeq;
+    if(!sess || String(sess.fid)===OWNER_FID){ following=null; renderFollow(sess); return; }
+    if(following===null) renderFollow(sess);
+    try{
+      var j=await Hyperpass.node("/v1/linkById?fid="+encodeURIComponent(sess.fid)+
+        "&target_fid="+OWNER_FID+"&link_type=follow");
+      // A toggle that landed while this read was in flight wins;
+      // the node read may predate it.
+      if(seq!==followSeq) return;
+      following=!!(j && j.data);
+    }catch(e){ if(seq===followSeq && following===null) following=false; }
+    renderFollow(Hyperpass.session());
+  }
+  async function toggleFollow(){
+    if(followBusy) return;
+    followBusy=true; renderFollow(Hyperpass.session());
+    try{
+      await hpRequest({type:following?"link.unfollow":"link.follow",
+        targetFid:OWNER_FID});
+      following=!following; followSeq++;
+      showBanner(following?"<strong>Following the author.</strong>"
+        :"<strong>Unfollowed the author.</strong>");
+    }catch(err){
+      console.error("[snap-cms] follow failed",err);
+      if(!/cancel/i.test(String(err&&err.message||err)))
+        showBanner("<strong>Follow didn't finish.</strong> <small>"+
+          esc(String(err&&err.message||err).slice(0,200))+"</small>");
+    }
+    followBusy=false; renderFollow(Hyperpass.session());
+  }
+  function broadcastState(sess){
+    document.querySelectorAll("iframe").forEach(function(f){
+      try{f.contentWindow.postMessage({type:"hp-bridge-state",data:sess},"*");}catch(_){}
+    });
+  }
+  function render(sess){
+    broadcastState(sess);
+    if (commentsState && commentsState.gate) commentsState.gate();
+    renderFollow(sess);
+    if(!bar) return;
+    bar.innerHTML="";
+    if(!sess){
+      scopesReadyFor = null;
+      var b=document.createElement("button");
+      b.type="button"; b.className="ftue-pill"; b.textContent="Sign in with Hyperpass";
+      b.onclick=openFtue;
+      bar.appendChild(b);
+      return;
+    }
+    var wrap=document.createElement("span"); wrap.className="ftue-chipwrap";
+    var chip=document.createElement("button");
+    chip.type="button"; chip.className="ftue-pill ftue-chip";
+    chip.title="FID "+sess.fid;
+    var av=document.createElement("span"); av.className="ftue-avatar";
+    if(sess.pfp){ var img=document.createElement("img"); img.alt=""; img.src=sess.pfp; av.appendChild(img); }
+    else av.textContent=initials(sess);
+    var nm=document.createElement("span"); nm.className="ftue-chipname";
+    nm.textContent=sess.displayName||("FID "+sess.fid);
+    var chev=document.createElement("span"); chev.textContent="▾"; chev.setAttribute("aria-hidden","true");
+    chip.append(av,nm,chev);
+    var menu=document.createElement("div"); menu.className="ftue-menu"; menu.hidden=true;
+    var head=document.createElement("div"); head.className="ftue-menuhead";
+    head.textContent=(sess.displayName||"Hypersnap account")+" · FID "+sess.fid;
+    menu.appendChild(head);
+    [["Settings",function(){
+       withProvider(function(){ return Hyperpass.account({sections:["account","security","move"]}); })
+         .then(async function(){
+           var s=Hyperpass.session(); if(!s) return;
+           try{ var pr=await loadProfiles([s.fid]);
+             if(pr[s.fid]){ if(pr[s.fid].name) s.displayName=pr[s.fid].name;
+               if(pr[s.fid].pfp) s.pfp=pr[s.fid].pfp; }
+           }catch(e){}
+           render(s);
+         }).catch(function(){});
+     }],
+     ["Disconnect",function(){ Hyperpass.disconnect(); }]].forEach(function(pair){
+      var item=document.createElement("button");
+      item.type="button"; item.className="ftue-menuitem"; item.textContent=pair[0];
+      item.onclick=function(){ menu.hidden=true; pair[1](); };
+      menu.appendChild(item);
+    });
+    chip.onclick=function(){ menu.hidden=!menu.hidden; };
+    document.addEventListener("click",function(e){ if(!wrap.contains(e.target)) menu.hidden=true; });
+    wrap.append(chip,menu);
+    bar.appendChild(wrap);
+  }
+  function step(name){
+    dialog.querySelectorAll(".ftue-step").forEach(function(el){
+      el.hidden=el.getAttribute("data-step")!==name;
+    });
+    var focus=dialog.querySelector('[data-step="'+name+'"] input, [data-step="'+name+'"] button');
+    if(focus) focus.focus();
+  }
+  function openFtue(){ if(providerPending) return; step("choice"); if(!dialog.open) dialog.showModal(); }
+  dialog.querySelector(".ftue-close").onclick=function(){ dialog.close(); };
+  dialog.addEventListener("click",function(e){ if(e.target===dialog) dialog.close(); });
+  dialog.querySelector('[data-ftue="get"]').onclick=function(){ step("name"); };
+  dialog.querySelector('[data-ftue="back"]').onclick=function(){ step("choice"); };
+  dialog.querySelector('[data-ftue="have"]').onclick=function(){
+    dialog.close(); connectFlow(false,"");
+  };
+  dialog.querySelector('[data-ftue="continue"]').onclick=function(){
+    var name=document.getElementById("ftue-name").value.trim().slice(0,64);
+    dialog.close(); connectFlow(true,name);
+  };
+  dialog.querySelector('[data-ftue="skip"]').onclick=function(){
+    dialog.close(); connectFlow(true,"");
+  };
+  document.getElementById("ftue-name").addEventListener("keydown",function(e){
+    if(e.key==="Enter"){ e.preventDefault();
+      dialog.querySelector('[data-ftue="continue"]').click(); }
+  });
+  async function connectFlow(isNew,name){
+    var scopes=name?SCOPES.concat(["profile.update"]):SCOPES;
+    var sess;
+    // No ===true here: template rendering eats ==true, breaking JS.
+    var prompt="select_account";
+    if(isNew==="switch") prompt="switch_account";
+    else if(isNew) prompt="create_account";
+    try{
+      sess=await withProvider(function(){ return Hyperpass.connect({app:APP,scopes:scopes,prompt:prompt}); });
+    }catch(err){
+      console.error("[snap-cms] sign-in failed",err);
+      if(!/cancel/i.test(String(err&&err.message||err)))
+        showBanner("<strong>Sign-in didn't finish.</strong> Try again when ready. <small>"+
+          esc(String(err&&err.message||err).slice(0,200))+"</small>");
+      return;
+    }
+    render(sess);
+    var nameNote="";
+    if(name&&sess.displayName!==name){
+      try{
+        await Hyperpass.request({type:"profile.update",displayName:name});
+        sess=Hyperpass.session()||sess;
+        if(!sess.displayName) sess.displayName=name;
+        render(sess);
+      }catch(err){
+        console.error("[snap-cms] profile.update failed",err);
+        nameNote="Your ID is ready, but the name didn't save. Add it in Settings. ("+
+          String(err&&err.message||err).slice(0,200)+")";
+      }
+    }
+    await refreshFollowing(sess);
+    if(pendingFollow){ pendingFollow=false;
+      if(!following && String(sess.fid)!==OWNER_FID) await toggleFollow(); }
+    if(isNew && isNew!=="switch") firstAction(sess,nameNote);
+    else if(nameNote) showBanner("<strong>"+esc(nameNote)+"</strong>");
+  }
+  // Native comments: template identity, Hypersnap thread anchored to
+  // the post URL. No extension, no iframe, no sign-in affordance here;
+  // signed-out composer tap opens the FTUE dialog above.
+  var commentsState = null;
+  function commentsEnabled(){ return !/^(false|off|0|no)$/i.test(String(COMMENTS_ON)); }
+  async function nodeJson(path){
+    var r = await fetch(NODE + path);
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  }
+  async function castsBy(q){
+    var j = await nodeJson("/v1/castsByParent?" + q).catch(function(){ return {messages:[]}; });
+    return (j.messages || []).map(function(m){
+      var b = (m.data && m.data.castAddBody) || {}, p = b.parentCastId || null;
+      return { fid:String(m.data.fid), hash:String(m.hash).replace(/^0x/,""),
+        text:b.text || "", ts:m.data.timestamp,
+        parentHash:p ? String(p.hash).replace(/^0x/,"") : null };
+    });
+  }
+  async function loadProfiles(fids){
+    var out = {};
+    await Promise.all(fids.map(async function(fid){
+      try {
+        var j = await nodeJson("/v1/userDataByFid?fid=" + fid), prof = {};
+        (j.messages || []).forEach(function(m){
+          var b = m.data && m.data.userDataBody; if (!b) return;
+          if (b.type === "USER_DATA_TYPE_PFP") prof.pfp = b.value;
+          if (b.type === "USER_DATA_TYPE_DISPLAY") prof.name = b.value;
+          if (b.type === "USER_DATA_TYPE_USERNAME" && !prof.name) prof.name = "@" + b.value;
+        });
+        out[fid] = prof;
+      } catch(e) { out[fid] = {}; }
+    }));
+    return out;
+  }
+  function mountComments(postId, container){
+    if (!commentsEnabled() || !postId || !container) return;
+    var parentUrl = location.origin + "/" + postId + "/";
+    var legacyParentUrl = "https://crop.top/?id=" + postId;
+    var st = { postId:postId, root:null, replyTo:null, all:[] };
+    commentsState = st;
+    container.innerHTML =
+      '<section class="hp-comments" aria-label="Comments">' +
+      '<div class="hp-comments-head"><strong id="hp-count">Comments</strong>' +
+      '<span id="hp-who"></span></div>' +
+      '<div class="hp-composer"><textarea id="hp-box" maxlength="320" rows="2" ' +
+      'placeholder="Add a comment..."></textarea>' +
+      '<div class="hp-composer-row"><button id="hp-post" type="button">Comment</button>' +
+      '<button id="hp-refresh" type="button" title="Refresh comments">&#8635;</button></div></div>' +
+      '<div id="hp-status" role="status"></div><div id="hp-list">Loading comments...</div></section>';
+    var $ = function(id){ return container.querySelector("#" + id); };
+    st.gate = function(){
+      var sess = Hyperpass.session();
+      $("hp-post").disabled = !!st.submitting;
+      $("hp-box").placeholder = sess ? "Add a comment..." : "Sign in above to comment";
+      $("hp-who").textContent = sess
+        ? "Commenting as " + (sess.displayName || ("FID " + sess.fid)) : "";
+    };
+    async function load(){
+      var roots = await castsBy(new URLSearchParams({pageSize:"50",reverse:"true",url:parentUrl}));
+      if (!roots.length) roots = await castsBy(new URLSearchParams(
+        {pageSize:"50",reverse:"true",url:legacyParentUrl}));
+      st.root = roots.length ? roots[roots.length - 1] : null;
+      var seen = new Set(roots.map(function(c){ return c.hash; }));
+      var all = roots.slice(), frontier = roots.slice();
+      for (var d = 0; d < 5 && frontier.length; d++){
+        var next = [];
+        for (var i = 0; i < frontier.length; i++){
+          var p = frontier[i];
+          var kids = await castsBy(new URLSearchParams(
+            {pageSize:"50",reverse:"true",fid:p.fid,hash:"0x" + p.hash}));
+          kids.forEach(function(c){ if (!seen.has(c.hash)){ seen.add(c.hash); all.push(c); next.push(c); } });
+        }
+        frontier = next;
+      }
+      st.all = all;
+      var kidsMap = new Map();
+      all.forEach(function(c){
+        var k = c.parentHash && seen.has(c.parentHash) ? c.parentHash : "root";
+        if (!kidsMap.has(k)) kidsMap.set(k, []);
+        kidsMap.get(k).push(c);
+      });
+      kidsMap.forEach(function(a){ a.sort(function(x,y){ return x.ts - y.ts; }); });
+      var n = all.filter(function(c){ return !st.root || c.hash !== st.root.hash; }).length;
+      $("hp-count").textContent = n + (n === 1 ? " Comment" : " Comments");
+      var list = $("hp-list"); list.replaceChildren();
+      if (!st.root) list.textContent = "Be first. Your comment turns commenting on for this post.";
+      else if (!n) list.textContent = "No comments yet. Start the conversation.";
+      var profiles = await loadProfiles([...new Set(all.map(function(c){ return c.fid; }))]);
+      var sess = Hyperpass.session();
+      function walk(key, depth){
+        (kidsMap.get(key) || []).forEach(function(c){
+          if (st.root && c.hash === st.root.hash){ walk(c.hash, 0); return; }
+          var prof = profiles[c.fid] || {};
+          var row = document.createElement("div"); row.className = "hp-row";
+          row.style.marginLeft = depth * 36 + "px";
+          var img = document.createElement("img"); img.className = "hp-avatar"; img.alt = "";
+          img.src = prof.pfp || ("data:image/svg+xml," + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72">' +
+            '<rect width="72" height="72" fill="#111"/><text x="36" y="47" font-size="32" ' +
+            'text-anchor="middle" fill="#fff" font-family="sans-serif">' +
+            (prof.name || ("F" + c.fid)).trim().charAt(0).toUpperCase() + "</text></svg>"));
+          var body = document.createElement("div");
+          var meta = document.createElement("div"); meta.className = "hp-meta";
+          var name = document.createElement("span"); name.className = "hp-name";
+          name.textContent = prof.name || ("FID " + c.fid);
+          meta.append(name, document.createTextNode("  " +
+            new Date((c.ts + 1609459200) * 1000).toLocaleDateString()));
+          var txt = document.createElement("div"); txt.className = "hp-txt";
+          txt.textContent = c.text.replace(/https?:\/\/\S+/g, "[external link]");
+          var acts = document.createElement("div"); acts.className = "hp-acts";
+          var likeB = document.createElement("button"); likeB.type = "button";
+          likeB.textContent = "\uD83D\uDC4D"; likeB.title = "Like"; likeB.style.opacity = ".45";
+          likeB.onclick = async function(){
+            if (!Hyperpass.session()){ openFtue(); return; }
+            var was = likeB.dataset.liked === "1";
+            try {
+              await hpRequest({ type: was ? "reaction.remove" : "reaction.like",
+                targetFid:c.fid, targetHash:c.hash });
+              likeB.dataset.liked = was ? "" : "1";
+              likeB.style.opacity = was ? ".45" : "1";
+            } catch(e){ $("hp-status").textContent = "Like failed: " + e.message; }
+          };
+          var replyB = document.createElement("button"); replyB.type = "button";
+          replyB.textContent = "Reply";
+          replyB.onclick = function(){
+            st.replyTo = c;
+            $("hp-box").placeholder = "Reply to " + (prof.name || ("FID " + c.fid)) + "...";
+            $("hp-box").focus();
+            $("hp-status").textContent = "Replying. Comment sends the reply, refresh clears.";
+          };
+          acts.append(likeB, replyB);
+          body.append(meta, txt, acts);
+          row.append(img, body); list.appendChild(row); walk(c.hash, depth + 1);
+        });
+      }
+      walk("root", 0);
+      st.gate();
+    }
+    st.load = load;
+    $("hp-refresh").onclick = function(){ st.replyTo = null; load(); };
+    $("hp-box").addEventListener("focus", function(){
+      if (!Hyperpass.session()) openFtue();
+    });
+    $("hp-post").onclick = async function(){
+      if (!Hyperpass.session()){ openFtue();
+        $("hp-status").textContent = "Sign in above to comment."; return; }
+      var text = $("hp-box").value.trim(); if (!text) return;
+      st.submitting = true; $("hp-post").disabled = true;
+      try {
+        if (!st.root && !st.replyTo){
+          var anchor = await hpRequest({ type:"cast.publish",
+            text:"Comments: " + parentUrl, parentUrl:parentUrl, embedUrl:parentUrl });
+          st.root = { fid:String(Hyperpass.session().fid),
+            hash:String(anchor.hash).replace(/^0x/,"") };
+        }
+        await hpRequest({ type:"cast.publish", text:text,
+          ...(st.replyTo ? { parentFid:st.replyTo.fid, parentHash:st.replyTo.hash }
+                         : { parentFid:st.root.fid, parentHash:st.root.hash }) });
+        $("hp-box").value = ""; st.replyTo = null;
+        $("hp-box").placeholder = "Add a comment...";
+        var before = $("hp-list").children.length;
+        for (var i = 0; i < 4; i++){
+          await load();
+          if ($("hp-list").children.length > before) break;
+          await new Promise(function(r){ setTimeout(r, 3000); });
+        }
+      } catch(e){ $("hp-status").textContent = "Post failed: " + e.message; }
+      st.submitting = false; st.gate();
+    };
+    st.gate();
+    load().catch(function(){ $("hp-list").textContent = "Could not load comments."; });
+  }
+  window.addEventListener("croptop:navigate", function(e){
+    var d = e.detail || {};
+    if (d.postId && d.container) mountComments(d.postId, d.container);
+    else commentsState = null;
+  });
+  render(Hyperpass.session()); refreshFollowing(Hyperpass.session());
+  function reply(src,id,ok,data){ src.postMessage({type:"hp-bridge-result",id:id,ok:ok,data:data},"*"); }
+  window.addEventListener("message",async function(e){
+    var d=e.data||{}; if(d.type!=="hp-bridge") return;
+    try{
+      if(d.action==="openFtue"){
+        if(!Hyperpass.session()) openFtue();
+        reply(e.source,d.id,true,Hyperpass.session());
+      }else if(d.action==="state"){
+        reply(e.source,d.id,true,Hyperpass.session());
+      }else if(d.action==="connect"){
+        var s2=await withProvider(function(){ return Hyperpass.connect({app:APP,scopes:SCOPES,prompt:"select_account"}); });
+        render(s2); reply(e.source,d.id,true,s2);
+      }else if(d.action==="request"){
+        var r=await Hyperpass.request(d.request); reply(e.source,d.id,true,r);
+      }else reply(e.source,d.id,false,"unknown action");
+    }catch(err){ reply(e.source,d.id,false,String(err&&err.message||err)); }
+  });
+  loadAuthor();
+  Hyperpass.onChange(function(s){
+    render(s); refreshFollowing(s);
+    broadcastState(s);
+  });
+})();
+</script>
