@@ -58,3 +58,30 @@ Hyperpass:
   the smooth v1.
 - Hyperpass convenience trust remains: hosted origin code delivery and
   passkey provider sync. Self-hosted authenticator origin should work.
+
+## My sites and Pako model
+
+My sites is a local library: site records, drafts, attachments, template,
+and settings. Loading and editing a site does not need its PEM. The key is
+needed only to sign a new IPNS record when publishing.
+
+Smooth target:
+
+- A verified Hyperpass site stays in My sites permanently.
+- Drafts work offline with no passkey prompt.
+- Publish asks Hyperpass/Pako for a scoped publish approval.
+- Approval can last for one publish or a short session.
+- Desktop never stores a plaintext PEM for a Hyperpass-linked site.
+- Revoke in Hyperpass stops future publishing from that install.
+
+Croptop creates a site key automatically today for a new local site. That
+key should be sealed into a Pako app-key bundle extension at creation, with
+Hyperpass unlock, recovery, export, and revoke. Existing local PEMs can be
+imported into Pako once, verified against the site k51, then removed from
+plaintext local storage by explicit user choice.
+
+Implementation shape: replace direct keystore signing in publish with a
+Signer interface. LocalSigner covers today's PEM. PakoSigner requests a
+scoped signature or one-session encrypted key release from Hyperpass.
+IPNS signing and ML-DSA co-signing must both be covered before claiming
+no local PEM.
