@@ -148,6 +148,14 @@ struct Status: Codable {
     var legacyApp: Bool?
 }
 
+struct AdoptHandoff: Codable {
+    var id: String
+    var status: String
+    var hyperpassUrl: String?
+    var testUrl: String?
+    var siteId: String?
+    var error: String?
+}
 struct TemplateSetting: Codable {
     var name: String?
     var description: String?
@@ -252,6 +260,8 @@ final class API {
         return d["url"] ?? ""
     }
 
+    func startAdoptHandoff() async throws -> AdoptHandoff { try decoder.decode(AdoptHandoff.self, from: try await send("POST", "/v0/croptop/adopt/handoff/start", json: [:])) }
+    func adoptHandoff(_ id: String) async throws -> AdoptHandoff { try await get("/v0/croptop/adopt/handoff/\(id)") }
     func createSite(name: String, about: String, avatar: URL? = nil, sources: String? = nil) async throws -> Site {
         let f = Multipart(); f.field("name", name); f.field("about", about)
         if let sources { f.field("sources", sources) }

@@ -1,10 +1,12 @@
 // New site and Follow: the two small forms that come up as sheets.
 import SwiftUI
+import AppKit
 
 struct NewSiteSheet: View {
     private enum Mode: String, CaseIterable {
         case fresh = "Start fresh"
         case curate = "Curate"
+        case adopt = "Adopt an existing site"
     }
 
     @EnvironmentObject var model: AppModel
@@ -15,6 +17,7 @@ struct NewSiteSheet: View {
     @State private var sources = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var testURL: URL?
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -37,6 +40,13 @@ struct NewSiteSheet: View {
                     .pickerStyle(.radioGroup).horizontalRadioGroupLayout()
                     .controlSize(.small).labelsHidden().font(Theme.formText)
                     .fixedSize(horizontal: true, vertical: true)
+                    if mode == .adopt {
+                        Text("Continue with Hyperpass, approve this Croptop install, and your site arrives here. No PEM to download or paste.")
+                            .font(Theme.formText)
+                        if let testURL {
+                            Link("Open local test approve page", destination: testURL).font(Theme.formHelp)
+                        }
+                    }
                     if mode == .curate {
                         Labeled(title: "Sites", help: "Combine posts from these sites, with credit to the original authors. Enter one ENS name or IPNS address per line.") {
                             TextEditor(text: $sources)
@@ -62,7 +72,7 @@ struct NewSiteSheet: View {
                 Button("Cancel") { model.sheet = nil }
                     .buttonStyle(BorderedButton(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
-                Button(busy ? "Creating…" : "Create", action: create)
+                Button(busy ? (mode == .adopt ? "Waiting for Hyperpass…" : "Creating…") : (mode == .adopt ? "Continue with Hyperpass" : "Create"), action: create)
                     .buttonStyle(BorderedButton(kind: .hot))
                     .disabled(!canCreate)
                     .keyboardShortcut(.defaultAction)
@@ -79,7 +89,8 @@ struct NewSiteSheet: View {
     }
 
     private var canCreate: Bool {
-        !busy && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if mode == .adopt { return !busy }
+        return !busy && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (mode == .fresh || !sources.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
@@ -93,6 +104,23 @@ struct NewSiteSheet: View {
         busy = true
         Task {
             do {
+                if mode == .adopt {
+                    let handoff = try await API.shared.startAdoptHandoff()
+                    if let raw = handoff.testUrl { testURL = API.shared.url(raw) }
+                    if let raw = handoff.hyperpassUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
+                    while true {
+                        try await Task.sleep(nanoseconds: 1_500_000_000)
+                        let status = try await API.shared.adoptHandoff(handoff.id)
+                        if status.status == "done", let siteID = status.siteId {
+                            await model.load(); model.sheet = nil; model.screen = .site(siteID); break
+                        }
+                        if status.status == "error" || status.status == "expired" {
+                            throw APIError(message: status.error ?? "Handoff expired")
+                        }
+                    }
+                    busy = false
+                    return
+                }
                 let site = try await API.shared.createSite(name: submittedName, about: submittedAbout, avatar: submittedLogo, sources: submittedSources)
                 var gatewayError: Error?
                 do { try await API.shared.saveSite(site.id, values: ["gateway": "crop.top"]) }
